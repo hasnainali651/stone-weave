@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   description:
     "Transform natural language prompts into production-ready full-stack web applications in seconds. Features real-time AI code generation, interactive web preview, Monaco editor, and version control.",
   alternates: {
-    canonical: "https://stoneweave.com",
+    canonical: "https://stoneweave.vercel.app",
   },
   verification: {
     google: "B-BGMRS1aR9uhIFz2jcwcwIJOb2qaeHz_sM8Y22d-6o",
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     title: "StoneWeave | Prompt to App in Seconds",
     description:
       "Transform natural language prompts into production-ready full-stack web applications in seconds.",
-    url: "https://stoneweave.com",
+    url: "https://stoneweave.vercel.app",
     siteName: "StoneWeave",
     images: [
       {
