@@ -58,7 +58,7 @@ skills/
 /.playwright.cli/*
 
 # HTML files
-*.html
+
 AGENTS.md
 plan-comparison.md
 
