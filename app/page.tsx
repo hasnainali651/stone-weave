@@ -14,6 +14,9 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "https://stoneweave.com",
   },
+  verification: {
+    google: "B-BGMRS1aR9uhIFz2jcwcwIJOb2qaeHz_sM8Y22d-6o",
+  },
   openGraph: {
     title: "StoneWeave | Prompt to App in Seconds",
     description:
