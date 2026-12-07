@@ -4,6 +4,7 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { ClerkProvider } from "@clerk/nextjs";
 import { dark } from "@clerk/themes";
+import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
 const geistSans = Geist({
@@ -113,6 +114,7 @@ export default function RootLayout({
           <Providers>
             <div>{children}</div>
           </Providers>
+          <Analytics />
           <SpeedInsights />
         </body>
       </html>
