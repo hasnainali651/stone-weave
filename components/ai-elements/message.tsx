@@ -260,7 +260,7 @@ export function MessageResponse({
   return (
     <div
       className={cn(
-        "w-full min-w-0 max-w-none text-sm leading-6 text-foreground/95 [&_p]:mb-2.5 [&_p:last-child]:mb-0 [&_p]:text-sm [&_p]:leading-6 [&_li>p]:mb-1",
+        "w-full min-w-0 max-w-none text-sm leading-6 text-foreground/95 [&_p]:mb-2.5 [&_p:last-child]:mb-0 [&_p]:text-sm [&_p]:leading-6 [&_li>p]:mb-1 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_code]:break-words",
         className
       )}
       {...props}

@@ -296,7 +296,7 @@ export const MessageBubble = React.memo(function MessageBubble({
       aria-busy={isStreaming ? "true" : undefined}
       aria-live={isStreaming ? "polite" : undefined}
       data-message-id={message.id}
-      className="w-full min-w-0 max-w-full gap-2"
+      className="w-full min-w-0 max-w-full flex-col gap-2"
     >
       {blocks.length > 0 ? (
         <div className="flex w-full min-w-0 flex-col gap-2">

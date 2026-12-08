@@ -70,8 +70,8 @@ export const ResponseFooter = React.memo(function ResponseFooter({
   })();
 
   return (
-    <MessageToolbar className={cn("mt-1 px-0", className)}>
-      <MessageActions className="px-0 gap-1">
+    <MessageToolbar className={cn("mt-1 w-full min-w-0 flex-wrap px-0", className)}>
+      <MessageActions className="shrink-0 px-0 gap-1">
         <MessageAction
           label={copied ? "Copied response" : "Copy response"}
           onClick={handleCopy}
@@ -117,7 +117,7 @@ export const ResponseFooter = React.memo(function ResponseFooter({
               dateTime={completedTimestamp}
               suppressHydrationWarning
               tabIndex={0}
-              className="ml-1 text-[11px] text-muted-foreground/70 tabular-nums select-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="ml-1 shrink-0 whitespace-nowrap text-[11px] text-muted-foreground/70 tabular-nums select-none rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               {relativeLabel}
             </time>

@@ -337,8 +337,12 @@ describe("MessageBubbleV2 read-write-read-write sequence and footer", () => {
       html.indexOf("+0"),
     );
 
+    const msgRoot = container.querySelector('[data-slot="message"]');
+    expect(msgRoot).toHaveClass("flex-col");
     expect(screen.getByRole("button", { name: "Copy response" })).toBeInTheDocument();
-    expect(screen.getByText("10min ago")).toBeInTheDocument();
+    const timeEl = screen.getByText("10min ago");
+    expect(timeEl).toBeInTheDocument();
+    expect(timeEl).toHaveClass("whitespace-nowrap");
   });
 });
 
