@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
-import { SignedIn, SignedOut } from "@clerk/nextjs";
+import { Show } from "@clerk/nextjs";
 import {
   ArrowRight,
   Bot,
@@ -88,7 +88,7 @@ export function Hero() {
             transition={{ duration: 0.5, delay: 0.2, ease: "easeOut" }}
             className="flex items-center justify-center gap-3"
           >
-            <SignedOut>
+            <Show when="signed-out">
               <Link
                 href="/sign-in"
                 className="inline-flex items-center gap-2 h-9 px-4 text-xs font-medium rounded-md bg-foreground text-background hover:bg-foreground/90 transition-all shadow-xs active:scale-[0.98]"
@@ -96,9 +96,9 @@ export function Hero() {
                 <span>Start Building Free</span>
                 <ArrowRight size={13} className="shrink-0" />
               </Link>
-            </SignedOut>
+            </Show>
 
-            <SignedIn>
+            <Show when="signed-in">
               <Link
                 href="/dashboard"
                 className="inline-flex items-center gap-2 h-9 px-4 text-xs font-medium rounded-md bg-foreground text-background hover:bg-foreground/90 transition-all shadow-xs active:scale-[0.98]"
@@ -106,7 +106,7 @@ export function Hero() {
                 <span>Open Dashboard</span>
                 <ArrowRight size={13} className="shrink-0" />
               </Link>
-            </SignedIn>
+            </Show>
 
             <a
               href="#features"

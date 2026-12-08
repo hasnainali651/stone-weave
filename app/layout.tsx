@@ -97,8 +97,9 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider
+      afterSignOutUrl="/"
       appearance={{
-        baseTheme: dark,
+        theme: dark,
       }}
     >
       <html

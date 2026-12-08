@@ -367,7 +367,6 @@ export const EditorHeader = ({
           <span className="hidden sm:inline">Export</span>
         </Button>
         <UserButton
-          afterSignOutUrl="/"
           appearance={{
             elements: {
               avatarBox: "size-6 sm:size-7",

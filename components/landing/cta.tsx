@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { SignedIn, SignedOut } from "@clerk/nextjs";
+import { Show } from "@clerk/nextjs";
 import { ArrowRight, Check } from "@/components/icons";
 
 export function CTA() {
@@ -18,7 +18,7 @@ export function CTA() {
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-8">
-          <SignedOut>
+          <Show when="signed-out">
             <Link
               href="/sign-in"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 px-5 text-xs font-medium rounded-md bg-foreground text-background hover:bg-foreground/90 transition-all shadow-xs active:scale-[0.98]"
@@ -32,9 +32,9 @@ export function CTA() {
             >
               View Pricing Plans
             </Link>
-          </SignedOut>
+          </Show>
 
-          <SignedIn>
+          <Show when="signed-in">
             <Link
               href="/dashboard"
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-10 px-5 text-xs font-medium rounded-md bg-foreground text-background hover:bg-foreground/90 transition-all shadow-xs active:scale-[0.98]"
@@ -42,7 +42,7 @@ export function CTA() {
               <span>Go to Dashboard</span>
               <ArrowRight size={13} className="shrink-0" />
             </Link>
-          </SignedIn>
+          </Show>
         </div>
 
         {/* Value props */}
