@@ -36,6 +36,7 @@ export interface EditorLayoutProps {
   onFileChange: (filePath: Record<string, string>) => void;
   activeFile: string;
   onActiveFileChange?: (filePath: string, range?: FileLineRange) => void;
+  userName?: string;
   previewPanel: React.ReactNode;
   codeEditorPanel: React.ReactNode;
   historyPanel?: React.ReactNode;
@@ -100,6 +101,7 @@ export const EditorLayout = ({
   pausedTask,
   onResumeTask,
   onActiveFileChange,
+  userName,
   onSubmitFeedback,
 }: EditorLayoutProps) => {
   const dispatch = useAppDispatch();
@@ -358,6 +360,7 @@ export const EditorLayout = ({
             pausedTask={pausedTask}
             onResumeTask={onResumeTask}
             files={files}
+            userName={userName}
             onOpenFile={handleOpenFileInEditor}
             onSubmitFeedback={onSubmitFeedback}
           />
@@ -453,6 +456,7 @@ export const EditorLayout = ({
               pausedTask={pausedTask}
               onResumeTask={onResumeTask}
               files={files}
+              userName={userName}
               onOpenFile={handleOpenFileInEditor}
               onSubmitFeedback={onSubmitFeedback}
             />

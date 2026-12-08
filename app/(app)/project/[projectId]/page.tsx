@@ -15,7 +15,7 @@ import { DEFAULT_MODEL_ID } from "@/lib/models";
 import { cn } from "@/lib/utils";
 import { ChatMessage, ChatMode, ImageAttachment } from "@/types/chat";
 import { Project, ProjectFile } from "@/types/project";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth, useUser } from "@clerk/nextjs";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import React, { use, useCallback, useEffect, useRef, useState } from "react";
@@ -212,6 +212,7 @@ function serializeError(err: unknown): {
 const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
   const { projectId } = use(params);
   const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { user } = useUser();
   const router = useRouter();
   const dispatch = useAppDispatch();
 
@@ -1537,6 +1538,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
       projectName={projectName}
       currentVersion={project?.currentVersion ?? 1}
       files={files}
+      userName={user?.firstName || user?.fullName || user?.username || undefined}
       messages={messages}
       isStreaming={isStreaming}
       selectedModelId={currentModelId}

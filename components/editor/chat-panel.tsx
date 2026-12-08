@@ -15,9 +15,6 @@ import {
 } from "../ui/message-scroller";
 import { MessageBubble } from "./message-bubble";
 import { ChatInput } from "./chat-input";
-import Image from "next/image";
-import { useTheme } from "../them-provider";
-import { UpgradeCTA } from "./upgrade-cta";
 import { BudgetExhaustedBanner } from "./budget-exhausted-banner";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import {
@@ -59,6 +56,7 @@ export interface ChatPanelProps {
   pausedTask?: { taskId: string | null; message: string; totalCostSoFar?: number } | null;
   onResumeTask?: (taskId: string) => void;
   files?: Record<string, string>;
+  userName?: string;
   onOpenFile?: (path: string, range?: FileLineRange) => void;
   onSubmitFeedback?: (
     messageId: string,
@@ -86,6 +84,7 @@ export function ChatPanel({
   pausedTask,
   onResumeTask,
   files,
+  userName,
   onOpenFile,
   onSubmitFeedback,
 }: ChatPanelProps) {
@@ -125,15 +124,6 @@ export function ChatPanel({
     },
     [dispatch, propOnModeChange],
   );
-
-  const { theme } = useTheme();
-
-  const checkSystemTheme = useCallback(() => {
-    if (theme === "system" && typeof window !== "undefined") {
-      return window.matchMedia("(prefers-color-scheme: dark)").matches;
-    }
-    return false;
-  }, [theme]);
 
   const selectedModel = getModelById(selectedModelId);
   const supportsVision = selectedModel?.supportsVision ?? false;
@@ -182,36 +172,22 @@ export function ChatPanel({
     [handleOptimisticFeedback],
   );
 
+  const trimmedUserName = userName?.trim();
+
   const emptyStateNode = messages.length === 0 && (
     <div className="@container flex flex-1 flex-col items-center justify-center px-4 py-10 text-center">
-      {/* Glowing icon */}
-      <div className="relative mb-4">
-        <div className="absolute inset-0 animate-pulse rounded-full bg-primary/20 blur-xl" />
-        <div className="relative flex size-12 items-center select-none justify-center rounded-xl bg-primary/10 border border-primary/20">
-          <Image
-            width={32}
-            height={32}
-            loading="eager"
-            src={
-              theme === "dark" || checkSystemTheme() === true
-                ? "/logo-no-bg.svg"
-                : "/logo-no-bg-black.svg"
-            }
-            alt="StoneWeave"
-            className="size-7"
-          />
-        </div>
+      <div className="max-w-sm space-y-2">
+        <h3 className="text-base font-semibold tracking-tight text-foreground">
+          {trimmedUserName
+            ? `Hi ${trimmedUserName}, what would you like to build?`
+            : "What would you like to build?"}
+        </h3>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Describe your idea, components, or layout and I will build it with a live preview.
+        </p>
       </div>
 
-      <h3 className="text-base font-semibold text-foreground tracking-tight">
-        What would you like to build?
-      </h3>
-      <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-muted-foreground">
-        Describe your application idea, components, or layout and AI will generate working code with a live preview.
-      </p>
-
-      {/* Suggestion prompt cards */}
-      <div className="mt-5 grid grid-cols-1 @[340px]:grid-cols-2 gap-2 w-full max-w-sm">
+      <div className="mt-5 grid w-full max-w-sm grid-cols-1 gap-2 @[340px]:grid-cols-2">
         {[
           {
             title: "SaaS Landing Page",
@@ -232,15 +208,11 @@ export function ChatPanel({
         ].map((item) => (
           <button
             key={item.title}
+            type="button"
             onClick={() => onSendMessage(item.prompt)}
-            className="flex flex-col items-start gap-1 rounded-xl border border-border/60 bg-card/60 p-2.5 text-left text-xs transition-all hover:bg-secondary hover:border-primary/30 cursor-pointer shadow-2xs"
+            className="flex cursor-pointer items-center justify-center rounded-xl border border-border/60 bg-card/60 px-3 py-2.5 text-center text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-border hover:bg-secondary"
           >
-            <span className="font-semibold text-foreground text-[12px]">
-              {item.title}
-            </span>
-            <span className="text-[11px] text-muted-foreground line-clamp-1">
-              {item.prompt}
-            </span>
+            {item.title}
           </button>
         ))}
       </div>
