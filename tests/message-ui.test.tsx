@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { FileActivityGroup } from "@/components/editor/file-activity-group";
-import { MessageBubble } from "@/components/editor/message-bubble";
+import { MessageBubbleV2 } from "@/components/editor/message-bubble-v2";
 import { ResponseFooter } from "@/components/editor/response-footer";
 import { ThoughtBlock } from "@/components/editor/thought-block";
 import { applyAgentEvent, createInitialAgentStreamState } from "@/lib/chat-stream";
@@ -241,7 +241,7 @@ describe("FileActivityGroup row states and interactions", () => {
   });
 });
 
-describe("MessageBubble read-write-read-write sequence and footer", () => {
+describe("MessageBubbleV2 read-write-read-write sequence and footer", () => {
   it("renders separate read/write components in order with explanation text before each, and footer only after completion", () => {
     const base = Date.now() - 10 * 60_000 - 5_000;
     let stream = createInitialAgentStreamState();
@@ -285,7 +285,7 @@ describe("MessageBubble read-write-read-write sequence and footer", () => {
 
     const { container, rerender } = render(
       withTooltip(
-        <MessageBubble
+        <MessageBubbleV2
           message={msg}
           isStreaming={true}
           files={{
@@ -302,7 +302,7 @@ describe("MessageBubble read-write-read-write sequence and footer", () => {
 
     rerender(
       withTooltip(
-        <MessageBubble
+        <MessageBubbleV2
           message={msg}
           isStreaming={false}
           files={{

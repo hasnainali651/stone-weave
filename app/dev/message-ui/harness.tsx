@@ -6,6 +6,7 @@ import {
   CodeEditorPanel,
   type EditorTargetRange,
 } from "@/components/editor/code-editor-panel";
+import { isNewMessageUiEnabled } from "@/lib/feature-flags";
 import {
   applyAgentEvent,
   createInitialAgentStreamState,
@@ -239,12 +240,13 @@ export function MessageUiDevHarness({
     };
   });
   const [isStreaming, setIsStreaming] = useState(false);
+  const flagEnabled = isNewMessageUiEnabled();
   const nonceRef = useRef(1);
   const timersRef = useRef<number[]>([]);
 
   useEffect(() => {
-    document.title = "StoneWeave Message UI Harness";
-  }, []);
+    document.title = `Message UI Dev (${flagEnabled ? "FLAG ON" : "FLAG OFF"})`;
+  }, [flagEnabled]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -374,15 +376,15 @@ export function MessageUiDevHarness({
             prev.map((m) =>
               m.id === aiId
                 ? {
-                    ...m,
-                    content: streamState.content,
-                    reasoning: streamState.reasoning,
-                    reasoningDuration: streamState.reasoningDuration,
-                    traceSteps: streamState.traceSteps,
-                    parts: streamState.parts,
-                    completedAt: streamState.completedAt,
-                    streamEnd: streamState.streamEnd,
-                  }
+                  ...m,
+                  content: streamState.content,
+                  reasoning: streamState.reasoning,
+                  reasoningDuration: streamState.reasoningDuration,
+                  traceSteps: streamState.traceSteps,
+                  parts: streamState.parts,
+                  completedAt: streamState.completedAt,
+                  streamEnd: streamState.streamEnd,
+                }
                 : m,
             ),
           );
@@ -416,6 +418,12 @@ export function MessageUiDevHarness({
           >
             {activeFile}
             {targetRange?.startLine ? `#L${targetRange.startLine}-${targetRange.endLine ?? targetRange.startLine}` : ""}
+          </span>
+          <span
+            data-testid="flag-badge"
+            className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-[11px]"
+          >
+            NEXT_PUBLIC_NEW_MESSAGE_UI={flagEnabled ? "true" : "false"}
           </span>
         </div>
       </header>

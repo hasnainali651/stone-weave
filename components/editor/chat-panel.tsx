@@ -1,8 +1,10 @@
 import { getModelById } from "@/lib/models";
+import { isNewMessageUiEnabled } from "@/lib/feature-flags";
 import type { FileLineRange } from "@/lib/editor/file-deep-link";
 import { ChatMessage, ChatMode, ImageAttachment } from "@/types/chat";
 import React, { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { ScrollArea } from "../ui/scroll-area";
 import { Button } from "../ui/button";
 import { TooltipProvider } from "../ui/tooltip";
 import {
@@ -14,6 +16,7 @@ import {
   MessageScrollerViewport,
 } from "../ui/message-scroller";
 import { MessageBubble } from "./message-bubble";
+import { MessageBubbleV2 } from "./message-bubble-v2";
 import { ChatInput } from "./chat-input";
 import Image from "next/image";
 import { useTheme } from "../them-provider";
@@ -126,6 +129,8 @@ export function ChatPanel({
     [dispatch, propOnModeChange],
   );
 
+  const newUiEnabled = isNewMessageUiEnabled();
+  const messagesEndRef = useRef<HTMLDivElement>(null);
   const { theme } = useTheme();
 
   const checkSystemTheme = useCallback(() => {
@@ -138,6 +143,14 @@ export function ChatPanel({
   const selectedModel = getModelById(selectedModelId);
   const supportsVision = selectedModel?.supportsVision ?? false;
 
+  useEffect(() => {
+    if (newUiEnabled) return;
+    messagesEndRef.current?.scrollIntoView({
+      behavior: isStreaming ? "auto" : "smooth",
+      block: "end",
+    });
+  }, [messages, isStreaming, newUiEnabled]);
+
   const handleOptimisticFeedback = useCallback(
     (msg: ChatMessage, feedback: "like" | "dislike" | null) => {
       const prevFeedback = msg.feedback ?? null;
@@ -146,8 +159,8 @@ export function ChatPanel({
 
       const hadTools = Boolean(
         (msg.traceSteps && msg.traceSteps.some((s) => s.phase === "tool_use")) ||
-          (msg.parts && msg.parts.some((p) => p.type === "tool")) ||
-          (msg.changedFiles && msg.changedFiles.length > 0),
+        (msg.parts && msg.parts.some((p) => p.type === "tool")) ||
+        (msg.changedFiles && msg.changedFiles.length > 0),
       );
 
       Promise.resolve(
@@ -249,60 +262,102 @@ export function ChatPanel({
 
   return (
     <div className="flex h-full w-full min-h-0 min-w-0 flex-col overflow-hidden bg-background">
-      <TooltipProvider delayDuration={200}>
-        <MessageScrollerProvider
-          autoScroll={Boolean(isStreaming)}
-          defaultScrollPosition="end"
-        >
-          <MessageScroller className="flex-1 min-h-0 min-w-0 w-full">
-            <MessageScrollerViewport>
-              <MessageScrollerContent className="p-4 gap-4 min-w-0 max-w-full">
-                {emptyStateNode}
-                {messages.map((message: ChatMessage, index: number) => (
-                  <MessageScrollerItem
-                    key={message.id}
-                    messageId={message.id}
-                    scrollAnchor={
-                      message.role === "user" && index >= messages.length - 2
-                    }
-                  >
-                    <MessageBubble
-                      message={message}
-                      files={files}
-                      onOpenFile={onOpenFile}
-                      onFeedback={handleFeedbackById}
-                      onExecutePlan={onExecutePlan}
-                      onRetry={
-                        onRetryMessage
-                          ? () => onRetryMessage(message.id)
-                          : undefined
+      {newUiEnabled ? (
+        <TooltipProvider delayDuration={200}>
+          <MessageScrollerProvider
+            autoScroll={Boolean(isStreaming)}
+            defaultScrollPosition="end"
+          >
+            <MessageScroller className="flex-1 min-h-0 min-w-0 w-full">
+              <MessageScrollerViewport>
+                <MessageScrollerContent className="p-4 gap-4 min-w-0 max-w-full">
+                  {emptyStateNode}
+                  {messages.map((message: ChatMessage, index: number) => (
+                    <MessageScrollerItem
+                      key={message.id}
+                      messageId={message.id}
+                      scrollAnchor={
+                        message.role === "user" && index >= messages.length - 2
                       }
-                      onUpgradePlan={onUpgradePlan}
-                      onSummarizeAndContinue={
-                        onSummarizeAndContinue
-                          ? () => onSummarizeAndContinue(message.id)
-                          : undefined
-                      }
-                      isStreaming={
-                        isStreaming &&
-                        message.role === "assistant" &&
-                        index === messages.length - 1
-                      }
-                      isAutoHealingProgress={
-                        isStreaming &&
-                        message.role === "user" &&
-                        message.content.startsWith(AUTO_HEAL_PREFIX) &&
-                        index === messages.length - 2
-                      }
-                    />
-                  </MessageScrollerItem>
-                ))}
-              </MessageScrollerContent>
-            </MessageScrollerViewport>
-            <MessageScrollerButton direction="end" />
-          </MessageScroller>
-        </MessageScrollerProvider>
-      </TooltipProvider>
+                    >
+                      <MessageBubbleV2
+                        message={message}
+                        files={files}
+                        onOpenFile={onOpenFile}
+                        onFeedback={handleFeedbackById}
+                        onExecutePlan={onExecutePlan}
+                        onRetry={
+                          onRetryMessage
+                            ? () => onRetryMessage(message.id)
+                            : undefined
+                        }
+                        onUpgradePlan={onUpgradePlan}
+                        onSummarizeAndContinue={
+                          onSummarizeAndContinue
+                            ? () => onSummarizeAndContinue(message.id)
+                            : undefined
+                        }
+                        isStreaming={
+                          isStreaming &&
+                          message.role === "assistant" &&
+                          index === messages.length - 1
+                        }
+                        isAutoHealingProgress={
+                          isStreaming &&
+                          message.role === "user" &&
+                          message.content.startsWith(AUTO_HEAL_PREFIX) &&
+                          index === messages.length - 2
+                        }
+                      />
+                    </MessageScrollerItem>
+                  ))}
+                </MessageScrollerContent>
+              </MessageScrollerViewport>
+              <MessageScrollerButton direction="end" />
+            </MessageScroller>
+          </MessageScrollerProvider>
+        </TooltipProvider>
+      ) : (
+        <ScrollArea className="flex-1 min-h-0 min-w-0 w-full overflow-hidden">
+          <div className="flex flex-col space-y-4 p-4 min-w-0 max-w-full">
+            {emptyStateNode}
+
+            {messages.map((message: ChatMessage, index: number) => (
+              <MessageBubble
+                key={message.id}
+                message={message}
+                files={files}
+                onOpenFile={onOpenFile}
+                onFeedback={(messageId, feedback) => {
+                  dispatch(updateChatMessage({ id: messageId, patch: { feedback } }));
+                }}
+                onExecutePlan={onExecutePlan}
+                onRetry={onRetryMessage ? () => onRetryMessage(message.id) : undefined}
+                onUpgradePlan={onUpgradePlan}
+                onSummarizeAndContinue={
+                  onSummarizeAndContinue
+                    ? () => onSummarizeAndContinue(message.id)
+                    : undefined
+                }
+                isStreaming={
+                  isStreaming &&
+                  message.role === "assistant" &&
+                  index === messages.length - 1
+                }
+                isAutoHealingProgress={
+                  // A user heal-prompt is "in progress" while the assistant reply
+                  // immediately after it (index + 1) is the last message being streamed.
+                  isStreaming &&
+                  message.role === "user" &&
+                  message.content.startsWith(AUTO_HEAL_PREFIX) &&
+                  index === messages.length - 2
+                }
+              />
+            ))}
+            <div ref={messagesEndRef} />
+          </div>
+        </ScrollArea>
+      )}
 
       {isBudgetExhausted && (
         <BudgetExhaustedBanner className="my-1.5" />

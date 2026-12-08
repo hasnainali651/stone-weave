@@ -3,13 +3,18 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { MessageBubble } from "@/components/editor/message-bubble";
+import { MessageBubbleV2 } from "@/components/editor/message-bubble-v2";
 import { ChatPanel } from "@/components/editor/chat-panel";
 import { applyAgentEvent, createInitialAgentStreamState } from "@/lib/chat-stream";
 import { makeStore } from "@/lib/store";
 import { setChatMessages } from "@/lib/store/slices/chatSlice";
 import type { AgentEvent } from "@/types/agent-events";
 import type { ChatMessage } from "@/types/chat";
+import type { DisplayBlock } from "@/types/message-parts";
+
+vi.mock("@/lib/feature-flags", () => ({
+  isNewMessageUiEnabled: () => true,
+}));
 
 vi.mock("sonner", () => ({
   toast: {
@@ -82,7 +87,7 @@ describe("Streaming performance: finished blocks do not re-render", () => {
 
     const { rerender } = render(
       <TooltipProvider delayDuration={0}>
-        <MessageBubble
+        <MessageBubbleV2
           message={buildMsg()}
           isStreaming={true}
           files={files}
@@ -102,7 +107,7 @@ describe("Streaming performance: finished blocks do not re-render", () => {
 
       rerender(
         <TooltipProvider delayDuration={0}>
-          <MessageBubble
+          <MessageBubbleV2
             message={buildMsg()}
             isStreaming={isStillStreaming}
             files={files}

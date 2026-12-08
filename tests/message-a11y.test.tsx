@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { MessageBubble } from "@/components/editor/message-bubble";
+import { MessageBubbleV2 } from "@/components/editor/message-bubble-v2";
 import type { ChatMessage } from "@/types/chat";
 
 afterEach(() => {
@@ -85,7 +85,7 @@ describe("Accessibility audit for new assistant message UI", () => {
     const { container } = render(
       <main>
         <TooltipProvider delayDuration={0}>
-          <MessageBubble
+          <MessageBubbleV2
             message={message}
             isStreaming={false}
             files={{
@@ -143,7 +143,7 @@ describe("Accessibility audit for new assistant message UI", () => {
 
     const { container } = render(
       <TooltipProvider delayDuration={0}>
-        <MessageBubble message={streamingMsg} isStreaming={true} />
+        <MessageBubbleV2 message={streamingMsg} isStreaming={true} />
       </TooltipProvider>,
     );
 
