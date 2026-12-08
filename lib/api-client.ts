@@ -169,6 +169,28 @@ export function createApiClient(getToken: GetTokenFunction) {
           },
         );
       },
+      submitFeedback: (
+        projectId: string,
+        messageId: string,
+        data: {
+          feedback: "like" | "dislike" | null;
+          model?: string;
+          hadTools?: boolean;
+        },
+      ) => {
+        return authenticatedFetch<{
+          ok: boolean;
+          messageId: string;
+          feedback: "like" | "dislike" | null;
+        }>(
+          getToken,
+          `/api/chat/${projectId}/messages/${encodeURIComponent(messageId)}/feedback`,
+          {
+            method: "POST",
+            body: JSON.stringify(data),
+          },
+        );
+      },
     },
     budget: {
       get: () =>

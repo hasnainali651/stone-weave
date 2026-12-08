@@ -61,6 +61,8 @@ const chatSlice = createSlice({
           reasoning: msg.reasoning ?? "",
           reasoningDuration: msg.reasoningDuration,
           traceSteps: msg.traceSteps ?? [],
+          parts: msg.parts ?? [],
+          completedAt: msg.completedAt,
           streamEnd: msg.streamEnd,
           traceSuperseded: msg.traceSuperseded,
         },
@@ -72,6 +74,8 @@ const chatSlice = createSlice({
       msg.reasoning = next.reasoning;
       msg.reasoningDuration = next.reasoningDuration;
       msg.traceSteps = next.traceSteps;
+      msg.parts = next.parts;
+      msg.completedAt = next.completedAt;
       msg.streamEnd = next.streamEnd;
       msg.traceSuperseded = next.traceSuperseded;
     },

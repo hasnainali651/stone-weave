@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { EditorHeader } from "./editor-header";
+import type { FileLineRange } from "@/lib/editor/file-deep-link";
 import { cn } from "@/lib/utils";
 import { ChatPanel } from "./chat-panel";
 import { ImageAttachment } from "@/types/chat";
@@ -34,7 +35,7 @@ export interface EditorLayoutProps {
   onSummarizeAndContinue?: (messageId: string) => void;
   onFileChange: (filePath: Record<string, string>) => void;
   activeFile: string;
-  onActiveFileChange?: (filePath: string) => void;
+  onActiveFileChange?: (filePath: string, range?: FileLineRange) => void;
   previewPanel: React.ReactNode;
   codeEditorPanel: React.ReactNode;
   historyPanel?: React.ReactNode;
@@ -49,6 +50,11 @@ export interface EditorLayoutProps {
   onExecutePlan?: (planContent: string) => void;
   pausedTask?: { taskId: string | null; message: string; totalCostSoFar?: number } | null;
   onResumeTask?: (taskId: string) => void;
+  onSubmitFeedback?: (
+    messageId: string,
+    feedback: "like" | "dislike" | null,
+    meta?: { model?: string; hadTools?: boolean },
+  ) => Promise<void> | void;
 }
 
 // Constants for the chat panel width as a percentage of the total width
@@ -94,6 +100,7 @@ export const EditorLayout = ({
   pausedTask,
   onResumeTask,
   onActiveFileChange,
+  onSubmitFeedback,
 }: EditorLayoutProps) => {
   const dispatch = useAppDispatch();
   const activeTab = useAppSelector(selectActiveTab);
@@ -107,8 +114,8 @@ export const EditorLayout = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const handleOpenFileInEditor = useCallback(
-    (filePath: string) => {
-      onActiveFileChange?.(filePath);
+    (filePath: string, range?: FileLineRange) => {
+      onActiveFileChange?.(filePath, range);
       dispatch(setActiveTab("code"));
       dispatch(setMobilePanel("content"));
     },
@@ -352,6 +359,7 @@ export const EditorLayout = ({
             onResumeTask={onResumeTask}
             files={files}
             onOpenFile={handleOpenFileInEditor}
+            onSubmitFeedback={onSubmitFeedback}
           />
         </div>
 
@@ -446,6 +454,7 @@ export const EditorLayout = ({
               onResumeTask={onResumeTask}
               files={files}
               onOpenFile={handleOpenFileInEditor}
+              onSubmitFeedback={onSubmitFeedback}
             />
           </div>
         ) : (

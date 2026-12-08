@@ -66,11 +66,50 @@ export interface AgentStreamEndState {
   retryable: boolean;
 }
 
+export type ChatTimelinePart =
+  | {
+      id: string;
+      type: "text";
+      text: string;
+      state: "streaming" | "done";
+    }
+  | {
+      id: string;
+      type: "thought";
+      text: string;
+      state: "streaming" | "done";
+      startedAt?: number;
+      durationSec?: number;
+      titleOverride?: string;
+      endReason?: StreamEndReason;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      type: "tool";
+      tool: string;
+      text: string;
+      state:
+        | "input-streaming"
+        | "input-available"
+        | "output-available"
+        | "output-error";
+      startedAt: number;
+      endedAt?: number;
+      endReason?: StreamEndReason;
+      errorMessage?: string;
+    }
+  | {
+      id: string;
+      type: "step-start";
+    };
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "system";
   content: string;
   timestamp: string;
+  completedAt?: string;
   versionNumber?: number;
   model?: string;
   changedFiles?: string[];
@@ -81,6 +120,7 @@ export interface ChatMessage {
   suggestedNextActions?: string[];
   toolEvents?: ChatToolEvent[];
   traceSteps?: AgentTraceStep[];
+  parts?: ChatTimelinePart[];
   streamEnd?: AgentStreamEndState;
   traceSuperseded?: boolean;
   feedback?: "like" | "dislike" | null;

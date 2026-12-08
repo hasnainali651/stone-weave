@@ -1,11 +1,19 @@
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import Editor, { type OnMount, type BeforeMount } from "@monaco-editor/react";
 import { FileExplorer } from "./file-explorer";
 import { FileText } from "@/components/icons";
 
+export interface EditorTargetRange {
+  path: string;
+  startLine?: number;
+  endLine?: number;
+  nonce: number;
+}
+
 export interface CodeEditorPanelProps {
   files: Record<string, string>;
   activeFile: string;
+  targetRange?: EditorTargetRange | null;
   onActiveFileChange?: (filePath: string) => void;
   onFileContentChange: (filePath: string, content: string) => void;
 }
@@ -51,10 +59,72 @@ function getFileName(filePath: string): string {
 export function CodeEditorPanel({
   files,
   activeFile,
+  targetRange,
   onActiveFileChange,
   onFileContentChange,
 }: CodeEditorPanelProps) {
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const decorationsRef = useRef<string[]>([]);
+  const highlightTimerRef = useRef<number | null>(null);
+  const pendingRangeRef = useRef<EditorTargetRange | null | undefined>(targetRange);
+
+  const applyRangeToEditor = useCallback(
+    (editor: Parameters<OnMount>[0], range: EditorTargetRange | null | undefined) => {
+      if (!range || range.path !== activeFile || !range.startLine) {
+        return;
+      }
+      const model = editor.getModel();
+      if (!model) return;
+      const lineCount = Math.max(1, model.getLineCount());
+      const startLineNumber = Math.min(
+        Math.max(1, Math.floor(range.startLine)),
+        lineCount,
+      );
+      const rawEnd = range.endLine ?? startLineNumber;
+      const endLineNumber = Math.min(
+        Math.max(startLineNumber, Math.floor(rawEnd)),
+        lineCount,
+      );
+      const endColumn = model.getLineMaxColumn(endLineNumber);
+
+      editor.revealRangeInCenter({
+        startLineNumber,
+        startColumn: 1,
+        endLineNumber,
+        endColumn,
+      });
+      editor.setPosition({ lineNumber: startLineNumber, column: 1 });
+
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = null;
+      }
+      decorationsRef.current = editor.deltaDecorations(decorationsRef.current, [
+        {
+          range: {
+            startLineNumber,
+            startColumn: 1,
+            endLineNumber,
+            endColumn,
+          },
+          options: {
+            isWholeLine: true,
+            className: "editor-deep-link-highlight",
+          },
+        },
+      ]);
+      highlightTimerRef.current = window.setTimeout(() => {
+        if (editorRef.current) {
+          decorationsRef.current = editorRef.current.deltaDecorations(
+            decorationsRef.current,
+            [],
+          );
+        }
+        highlightTimerRef.current = null;
+      }, 1800);
+    },
+    [activeFile],
+  );
 
   const handleEditorWillMount: BeforeMount = useCallback((monaco) => {
     monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
@@ -88,8 +158,34 @@ export function CodeEditorPanel({
     });
   }, []);
 
-  const handleEditorDidMount: OnMount = useCallback((editor) => {
-    editorRef.current = editor;
+  const handleEditorDidMount: OnMount = useCallback(
+    (editor) => {
+      editorRef.current = editor;
+      if (pendingRangeRef.current) {
+        window.requestAnimationFrame(() => {
+          applyRangeToEditor(editor, pendingRangeRef.current);
+        });
+      }
+    },
+    [applyRangeToEditor],
+  );
+
+  useEffect(() => {
+    pendingRangeRef.current = targetRange;
+    if (!targetRange || !editorRef.current) return;
+    const editor = editorRef.current;
+    const rafId = window.requestAnimationFrame(() => {
+      applyRangeToEditor(editor, targetRange);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [targetRange, activeFile, applyRangeToEditor]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
   }, []);
 
   const handleEditorChange = useCallback(

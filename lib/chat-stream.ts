@@ -1,5 +1,9 @@
 import type { AgentEvent, StreamEndReason } from "../types/agent-events";
-import type { AgentStreamEndState, AgentTraceStep } from "../types/chat";
+import type {
+  AgentStreamEndState,
+  AgentTraceStep,
+  ChatTimelinePart,
+} from "../types/chat";
 import { getStreamEndReasonMeta } from "./agent-stream-reasons";
 
 export interface AgentStreamState {
@@ -7,6 +11,8 @@ export interface AgentStreamState {
   reasoning: string;
   reasoningDuration?: number;
   traceSteps: AgentTraceStep[];
+  parts?: ChatTimelinePart[];
+  completedAt?: string;
   streamEnd?: AgentStreamEndState;
   traceSuperseded?: boolean;
 }
@@ -19,6 +25,8 @@ export function createInitialAgentStreamState(
     reasoning: initial?.reasoning ?? "",
     reasoningDuration: initial?.reasoningDuration,
     traceSteps: initial?.traceSteps ? [...initial.traceSteps] : [],
+    parts: initial?.parts ? [...initial.parts] : [],
+    completedAt: initial?.completedAt,
     streamEnd: initial?.streamEnd,
     traceSuperseded: initial?.traceSuperseded,
   };
@@ -50,6 +58,317 @@ function assertValidStreamState(next: AgentStreamState): AgentStreamState {
   return next;
 }
 
+function isToolFailureText(text: string): boolean {
+  const lower = text.trim().toLowerCase();
+  return (
+    lower.startsWith("failed running ") ||
+    lower.includes("not found in workspace") ||
+    lower.startsWith("invalid file path") ||
+    lower.startsWith("cannot delete protected") ||
+    lower.includes("does not exist") ||
+    lower.includes("exceeds 1 mb") ||
+    lower.includes("would exceed 50 mb")
+  );
+}
+
+function closeOpenTimelineParts(parts: ChatTimelinePart[], now: number): void {
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p.type === "text" && p.state === "streaming") {
+      parts[i] = { ...p, state: "done" };
+    } else if (p.type === "thought" && p.state === "streaming") {
+      parts[i] = {
+        ...p,
+        state: "done",
+        durationSec:
+          p.durationSec ??
+          (p.startedAt !== undefined
+            ? Math.max(1, Math.round((now - p.startedAt) / 1000))
+            : undefined),
+      };
+    } else if (
+      p.type === "tool" &&
+      (p.state === "input-streaming" || p.state === "input-available")
+    ) {
+      parts[i] = {
+        ...p,
+        state: isToolFailureText(p.text) ? "output-error" : "output-available",
+        endedAt: p.endedAt ?? now,
+      };
+    }
+  }
+}
+
+function applyTimelinePartEvent(
+  currentParts: ChatTimelinePart[] | undefined,
+  event: AgentEvent,
+  now: number,
+  metaLabel?: string,
+  metaStatus?: "error" | "running",
+): ChatTimelinePart[] {
+  const parts = (currentParts ?? []).map((p) => ({ ...p }));
+
+  if (event.type === "phase_start") {
+    if (event.phase === "text") {
+      const last = parts[parts.length - 1];
+      if (last && last.type === "text" && last.state === "streaming") {
+        return parts;
+      }
+      closeOpenTimelineParts(parts, now);
+      parts.push({
+        id: `part-text-${parts.length}-${now}`,
+        type: "text",
+        text: "",
+        state: "streaming",
+      });
+      return parts;
+    }
+
+    if (event.phase === "thinking") {
+      closeOpenTimelineParts(parts, now);
+      parts.push({
+        id: `part-thought-${parts.length}-${now}`,
+        type: "thought",
+        text: "",
+        state: "streaming",
+        startedAt: now,
+      });
+      return parts;
+    }
+
+    // phase === "tool_use"
+    const last = parts[parts.length - 1];
+    if (
+      event.tool &&
+      last &&
+      last.type === "tool" &&
+      last.tool === event.tool &&
+      (last.state === "input-streaming" || last.state === "input-available")
+    ) {
+      parts[parts.length - 1] = {
+        ...last,
+        state: "input-available",
+      };
+      return parts;
+    }
+
+    closeOpenTimelineParts(parts, now);
+    const hasPath = Boolean(event.tool && event.tool.includes(" "));
+    parts.push({
+      id: `part-tool-${parts.length}-${now}`,
+      type: "tool",
+      tool: event.tool ?? "",
+      text: "",
+      state: hasPath ? "input-available" : "input-streaming",
+      startedAt: now,
+    });
+    return parts;
+  }
+
+  if (event.type === "phase_delta") {
+    if (event.phase === "text") {
+      const last = parts[parts.length - 1];
+      if (last && last.type === "text" && last.state === "streaming") {
+        parts[parts.length - 1] = { ...last, text: last.text + event.text };
+      } else {
+        closeOpenTimelineParts(parts, now);
+        parts.push({
+          id: `part-text-${parts.length}-${now}`,
+          type: "text",
+          text: event.text,
+          state: "streaming",
+        });
+      }
+      return parts;
+    }
+
+    const targetType = event.phase === "thinking" ? "thought" : "tool";
+    let targetIdx = -1;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      if (p.type === targetType) {
+        if (
+          (p.type === "thought" && p.state === "streaming") ||
+          (p.type === "tool" &&
+            (p.state === "input-streaming" || p.state === "input-available"))
+        ) {
+          targetIdx = i;
+          break;
+        }
+      }
+    }
+
+    if (targetIdx === -1) {
+      closeOpenTimelineParts(parts, now);
+      if (targetType === "thought") {
+        parts.push({
+          id: `part-thought-${parts.length}-${now}`,
+          type: "thought",
+          text: event.text,
+          state: "streaming",
+          startedAt: now,
+        });
+      } else {
+        parts.push({
+          id: `part-tool-${parts.length}-${now}`,
+          type: "tool",
+          tool: "",
+          text: event.text,
+          state: "input-available",
+          startedAt: now,
+        });
+      }
+    } else {
+      const existing = parts[targetIdx];
+      if (existing.type === "thought") {
+        parts[targetIdx] = { ...existing, text: existing.text + event.text };
+      } else if (existing.type === "tool") {
+        parts[targetIdx] = {
+          ...existing,
+          text: existing.text + event.text,
+          state:
+            existing.state === "input-streaming" && existing.tool.includes(" ")
+              ? "input-available"
+              : existing.state,
+        };
+      }
+    }
+    return parts;
+  }
+
+  if (event.type === "phase_end") {
+    if (event.phase === "text") {
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        if (p.type === "text" && p.state === "streaming") {
+          parts[i] = { ...p, state: "done" };
+          break;
+        }
+      }
+      return parts;
+    }
+
+    const targetType = event.phase === "thinking" ? "thought" : "tool";
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      if (p.type === targetType) {
+        if (p.type === "thought" && p.state === "streaming") {
+          parts[i] = {
+            ...p,
+            state: "done",
+            durationSec:
+              p.startedAt !== undefined
+                ? Math.max(1, Math.round((now - p.startedAt) / 1000))
+                : undefined,
+          };
+          break;
+        }
+        if (
+          p.type === "tool" &&
+          (p.state === "input-streaming" || p.state === "input-available")
+        ) {
+          const isErr = isToolFailureText(p.text);
+          parts[i] = {
+            ...p,
+            state: isErr ? "output-error" : "output-available",
+            endedAt: now,
+            errorMessage: isErr ? p.text.trim() : undefined,
+          };
+          break;
+        }
+      }
+    }
+    return parts;
+  }
+
+  // event.type === "done"
+  if (event.reason === "superseded") {
+    return [];
+  }
+
+  if (event.reason === "completed") {
+    closeOpenTimelineParts(parts, now);
+    return parts;
+  }
+
+  // Error or user_stopped
+  let targetIdx = -1;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (
+      (p.type === "text" && p.state === "streaming") ||
+      (p.type === "thought" && p.state === "streaming") ||
+      (p.type === "tool" &&
+        (p.state === "input-streaming" || p.state === "input-available"))
+    ) {
+      targetIdx = i;
+      break;
+    }
+  }
+  if (targetIdx === -1 && parts.length > 0) {
+    targetIdx = parts.length - 1;
+  }
+
+  for (let i = 0; i < parts.length; i++) {
+    if (i === targetIdx) continue;
+    const p = parts[i];
+    if (p.type === "text" && p.state === "streaming") {
+      parts[i] = { ...p, state: "done" };
+    } else if (p.type === "thought" && p.state === "streaming") {
+      parts[i] = { ...p, state: "done" };
+    } else if (
+      p.type === "tool" &&
+      (p.state === "input-streaming" || p.state === "input-available")
+    ) {
+      parts[i] = {
+        ...p,
+        state: "output-available",
+        endedAt: p.endedAt ?? now,
+      };
+    }
+  }
+
+  if (targetIdx === -1) {
+    parts.push({
+      id: `part-end-${now}`,
+      type: "thought",
+      text: "",
+      state: "done",
+      titleOverride: metaLabel,
+      endReason: event.reason,
+      errorMessage: event.message,
+    });
+  } else {
+    const target = parts[targetIdx];
+    if (target.type === "tool") {
+      parts[targetIdx] = {
+        ...target,
+        state:
+          metaStatus === "error"
+            ? "output-error"
+            : target.state === "input-streaming" || target.state === "input-available"
+              ? "output-available"
+              : target.state,
+        endedAt: target.endedAt ?? now,
+        endReason: event.reason,
+        errorMessage: event.message ?? target.errorMessage,
+      };
+    } else if (target.type === "thought") {
+      parts[targetIdx] = {
+        ...target,
+        state: "done",
+        titleOverride: metaLabel ?? target.titleOverride,
+        endReason: event.reason,
+        errorMessage: event.message,
+      };
+    } else if (target.type === "text") {
+      parts[targetIdx] = { ...target, state: "done" };
+    }
+  }
+
+  return parts;
+}
+
 export function applyAgentEvent(
   state: AgentStreamState,
   event: AgentEvent,
@@ -58,6 +377,7 @@ export function applyAgentEvent(
   const steps = state.traceSteps.map((s) => ({ ...s }));
 
   if (event.type === "phase_start") {
+    const nextParts = applyTimelinePartEvent(state.parts, event, now);
     // Close any previous open trace step before starting a new phase.
     for (let i = 0; i < steps.length; i++) {
       if (steps[i].status === "running") {
@@ -73,6 +393,7 @@ export function applyAgentEvent(
       return {
         ...state,
         traceSteps: steps,
+        parts: nextParts,
       };
     }
 
@@ -90,6 +411,7 @@ export function applyAgentEvent(
           return {
             ...state,
             traceSteps: steps,
+            parts: nextParts,
             traceSuperseded: false,
           };
         }
@@ -108,15 +430,18 @@ export function applyAgentEvent(
     return {
       ...state,
       traceSteps: steps,
+      parts: nextParts,
       traceSuperseded: false,
     };
   }
 
   if (event.type === "phase_delta") {
+    const nextParts = applyTimelinePartEvent(state.parts, event, now);
     if (event.phase === "text") {
       return {
         ...state,
         content: state.content + event.text,
+        parts: nextParts,
       };
     }
 
@@ -150,12 +475,17 @@ export function applyAgentEvent(
           ? state.reasoning + event.text
           : state.reasoning,
       traceSteps: steps,
+      parts: nextParts,
     };
   }
 
   if (event.type === "phase_end") {
+    const nextParts = applyTimelinePartEvent(state.parts, event, now);
     if (event.phase === "text") {
-      return state;
+      return {
+        ...state,
+        parts: nextParts,
+      };
     }
 
     let reasoningDuration = state.reasoningDuration;
@@ -180,6 +510,7 @@ export function applyAgentEvent(
       ...state,
       reasoningDuration,
       traceSteps: steps,
+      parts: nextParts,
     };
   }
 
@@ -190,6 +521,7 @@ export function applyAgentEvent(
     return assertValidStreamState({
       ...state,
       traceSteps: [],
+      parts: [],
       streamEnd: {
         reason: "superseded",
         message: event.message,
@@ -200,6 +532,7 @@ export function applyAgentEvent(
   }
 
   if (reason === "completed") {
+    const nextParts = applyTimelinePartEvent(state.parts, event, now);
     for (let i = 0; i < steps.length; i++) {
       if (steps[i].status === "running" || steps[i].endedAt === undefined) {
         steps[i] = {
@@ -212,6 +545,8 @@ export function applyAgentEvent(
     return assertValidStreamState({
       ...state,
       traceSteps: steps,
+      parts: nextParts,
+      completedAt: new Date(now).toISOString(),
       streamEnd: {
         reason: "completed",
         message: event.message,
@@ -221,6 +556,13 @@ export function applyAgentEvent(
   }
 
   const meta = getStreamEndReasonMeta(reason);
+  const nextParts = applyTimelinePartEvent(
+    state.parts,
+    event,
+    now,
+    meta.label,
+    meta.traceStatus,
+  );
 
   // Locate last running step, or fallback to the last step if all had ended.
   let targetIdx = -1;
@@ -271,6 +613,8 @@ export function applyAgentEvent(
   return assertValidStreamState({
     ...state,
     traceSteps: steps,
+    parts: nextParts,
+    completedAt: new Date(now).toISOString(),
     streamEnd: {
       reason,
       message: event.message,

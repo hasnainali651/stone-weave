@@ -32,6 +32,7 @@ import {
   selectSelectedModelId,
   selectViewingVersion,
   setActiveProjectId,
+  setActiveTab as setReduxActiveTab,
   setDiffState as setReduxDiffState,
   setSelectedModelId,
   setRateLimited,
@@ -39,6 +40,12 @@ import {
   setViewingVersion as setReduxViewingVersion,
   type VersionDiffState,
 } from "@/lib/store/slices/editorSlice";
+import type { EditorTargetRange } from "@/components/editor/code-editor-panel";
+import {
+  parseFileDeepLinkFromSearch,
+  type FileLineRange,
+} from "@/lib/editor/file-deep-link";
+import { resolveSafeProjectPath } from "@/lib/editor/path-safety";
 import {
   setChatMessages,
   appendChatMessage,
@@ -240,6 +247,8 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
   const [project, setProject] = useState<Project | null>(null);
   const [files, setFiles] = useState<Record<string, string>>({});
   const [activeFile, setActiveFile] = useState<string>("src/App.tsx");
+  const [activeFileRange, setActiveFileRange] =
+    useState<EditorTargetRange | null>(null);
   const [pausedTask, setPausedTask] = useState<PausedTaskInfo | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [rateLimitedUntil, setRateLimitedUntil] = useState<number | null>(null);
@@ -274,6 +283,43 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
     },
     [dispatch],
   );
+
+  const rangeNonceRef = useRef(0);
+
+  const handleActiveFileChange = useCallback(
+    (filePath: string, range?: FileLineRange) => {
+      const safe = resolveSafeProjectPath(filePath);
+      if (!safe.valid || !safe.normalizedPath) {
+        console.warn("[EditorPage] Blocked invalid file path:", filePath);
+        return;
+      }
+      setActiveFile(safe.normalizedPath);
+      rangeNonceRef.current += 1;
+      setActiveFileRange({
+        path: safe.normalizedPath,
+        startLine: range?.startLine,
+        endLine: range?.endLine,
+        nonce: rangeNonceRef.current,
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      const target = parseFileDeepLinkFromSearch(window.location.search);
+      if (!target) return;
+      const safe = resolveSafeProjectPath(target.path, currentFilesRef.current);
+      if (!safe.valid || !safe.normalizedPath || !safe.existsInProject) return;
+      handleActiveFileChange(safe.normalizedPath, {
+        startLine: target.startLine,
+        endLine: target.endLine,
+      });
+      dispatch(setReduxActiveTab("code"));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [dispatch, handleActiveFileChange]);
 
   /**
    * Tick when rate-limited and listen for global "rate-limited" events from api-client.
@@ -436,12 +482,26 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
         currentFilesRef.current = filesRecord;
         syncSavedSnapshot(filesRecord);
 
+        const deepLinkTarget =
+          typeof window !== "undefined"
+            ? parseFileDeepLinkFromSearch(window.location.search)
+            : null;
+
         const filesPaths = Array.isArray(FilesResponse.files)
           ? FilesResponse.files
               .map((f) => f?.path)
               .filter((p): p is string => typeof p === "string")
           : [];
-        if (filesPaths.includes("src/App.tsx")) {
+        if (
+          deepLinkTarget &&
+          Object.prototype.hasOwnProperty.call(filesRecord, deepLinkTarget.path)
+        ) {
+          handleActiveFileChange(deepLinkTarget.path, {
+            startLine: deepLinkTarget.startLine,
+            endLine: deepLinkTarget.endLine,
+          });
+          dispatch(setReduxActiveTab("code"));
+        } else if (filesPaths.includes("src/App.tsx")) {
           setActiveFile("src/App.tsx");
         } else if (filesPaths.length > 0) {
           setActiveFile(filesPaths[0]);
@@ -545,7 +605,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
     };
 
     loadProject();
-  }, [projectId, getToken, router, isLoaded, isSignedIn, dispatch, syncSavedSnapshot, markAutoHealReady]);
+  }, [projectId, getToken, router, isLoaded, isSignedIn, dispatch, syncSavedSnapshot, markAutoHealReady, handleActiveFileChange]);
 
   const projectName = project?.name ?? "Undefined Project";
 
@@ -1190,6 +1250,22 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
     );
   }, [chatMode, handleSendMessage]);
 
+  const handleSubmitFeedback = useCallback(
+    async (
+      messageId: string,
+      feedback: "like" | "dislike" | null,
+      meta?: { model?: string; hadTools?: boolean },
+    ) => {
+      const client = createApiClient(getToken);
+      await client.chats.submitFeedback(projectId, messageId, {
+        feedback,
+        model: meta?.model,
+        hadTools: meta?.hadTools,
+      });
+    },
+    [getToken, projectId],
+  );
+
   const handlePreviewError = useCallback(
     (error: { message: string }) => {
       reportPreviewError(error);
@@ -1465,7 +1541,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
       isStreaming={isStreaming}
       selectedModelId={currentModelId}
       activeFile={activeFile}
-      onActiveFileChange={setActiveFile}
+      onActiveFileChange={handleActiveFileChange}
       viewingVersion={viewingVersion}
       pausedTask={pausedTask}
       onResumeTask={handleResumeTask}
@@ -1474,7 +1550,8 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
         <CodeEditorPanel
           files={files}
           activeFile={activeFile}
-          onActiveFileChange={setActiveFile}
+          targetRange={activeFileRange}
+          onActiveFileChange={handleActiveFileChange}
           onFileContentChange={(path, content) => {
             setFiles((prev) => {
               const updated = { ...prev, [path]: content };
@@ -1529,6 +1606,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
       onBackToCurrent={handleBackToCurrent}
       onModeChange={setChatMode}
       onExecutePlan={handleExecutePlan}
+      onSubmitFeedback={handleSubmitFeedback}
     />
   );
 };

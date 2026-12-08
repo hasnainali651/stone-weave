@@ -79,6 +79,8 @@
   --color-surface-dim: #131313;
 
   /* --- Component colors --- */
+  --color-diff-added: var(--diff-added);
+  --color-diff-removed: var(--diff-removed);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -158,6 +160,10 @@
   /* Destructive — red for delete/danger */
   --destructive: #e5484d;
 
+  /* Diff stat tokens — accessible contrast on light bg */
+  --diff-added: #15803d;
+  --diff-removed: #be123c;
+
   /* Borders & inputs — subtle, semi-transparent */
   --border: rgba(0, 0, 0, 0.12);
   --input: rgba(0, 0, 0, 0.12);
@@ -213,6 +219,10 @@
 
   /* Destructive — brighter red for dark bg */
   --destructive: #e5484d;
+
+  /* Diff stat tokens — accessible contrast on dark bg */
+  --diff-added: #4ade80;
+  --diff-removed: #fb7185;
 
   /* Borders & inputs — semi-transparent white (Lovable's signature) */
   --border: rgba(255, 255, 255, 0.1);
@@ -286,11 +296,32 @@
 }
 
 .shimmer {
-  background: linear-gradient(90deg, currentColor 0%, hsl(var(--primary)) 50%, currentColor 100%);
+  background: linear-gradient(90deg, currentColor 0%, var(--foreground) 50%, currentColor 100%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: text-shimmer 2s infinite linear;
+}
+
+@utility shimmer-none {
+  background: none;
+  -webkit-background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    background: none;
+    -webkit-background-clip: border-box;
+    -webkit-text-fill-color: currentColor;
+    animation: none;
+  }
+}
+
+.editor-deep-link-highlight {
+  background-color: color-mix(in oklch, var(--foreground) 12%, transparent);
+  border-left: 2px solid var(--ring);
 }
 
 @keyframes text-shimmer {

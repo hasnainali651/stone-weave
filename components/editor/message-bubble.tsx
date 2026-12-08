@@ -1,102 +1,52 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { ChatMessage, ImageAttachment } from "@/types/chat";
-import {
-  Check,
-  Copy,
-  Loader2,
-  RotateCcw,
-  ThumbsDown,
-  ThumbsUp,
-  Wrench,
-} from "@/components/icons";
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { Button } from "../ui/button";
-import remarkGfm from "remark-gfm";
-import ReactMarkdown from "react-markdown";
-import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
-import { GenerationProgress } from "./generation-progress";
-import { Reasoning } from "@/components/ai-elements/reasoning";
+import React, { useCallback, useMemo, useState } from "react";
 import Image from "next/image";
+import { Check, Loader2, RotateCcw, Wrench } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Trace } from "@/components/ui/trace";
+import {
+  Message,
+  MessageContent,
+  MessageResponse,
+} from "@/components/ai-elements/message";
+import { Tool } from "@/components/ai-elements/tool";
+import { StackTrace } from "@/components/ai-elements/stack-trace";
+import { Confirmation } from "@/components/ai-elements/confirmation";
+import { getStreamEndReasonMeta } from "@/lib/agent-stream-reasons";
+import type { FileLineRange } from "@/lib/editor/file-deep-link";
+import {
+  adaptChatMessageToParts,
+  extractPlainTextForCopy,
+} from "@/lib/editor/message-parts-adapter";
+import {
+  areDisplayBlocksEqual,
+  groupPartsToBlocks,
+} from "@/lib/editor/group-message-parts";
+import { cn } from "@/lib/utils";
+import type { ChatMessage, ImageAttachment } from "@/types/chat";
+import type { DisplayBlock } from "@/types/message-parts";
+import { FileActivityGroup } from "./file-activity-group";
+import { ResponseFooter } from "./response-footer";
+import { ThoughtBlock } from "./thought-block";
 
 export interface MessageBubbleProps {
   message: ChatMessage;
   isStreaming?: boolean;
   isAutoHealingProgress?: boolean;
   files?: Record<string, string>;
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, range?: FileLineRange) => void;
   onFeedback?: (messageId: string, feedback: "like" | "dislike" | null) => void;
   onExecutePlan?: (planContent: string) => void;
   onRetry?: () => void;
   onUpgradePlan?: () => void;
   onSummarizeAndContinue?: () => void;
-}
-
-const FILES_TAG_REGEX = /<file\s+path="[^"]+">\n?[\s\S]*?\n?<\/file>/g;
-
-const PARTIAL_FILE_REGEX = /<file\s+path="[^"]+">[\s\S]*$/;
-
-const COMPLETE_THINK_REGEX =
-  /<(?:think|thought|reasoning)>([\s\S]*?)<\/(?:think|thought|reasoning)>/i;
-
-const STREAMING_THINK_REGEX = /<(?:think|thought|reasoning)>([\s\S]*)$/i;
-
-function extractReasoning(
-  content: string,
-  explicitReasoning?: string,
-  isStreaming = false,
-): { reasoningText: string; isReasoningStreaming: boolean } {
-  if (explicitReasoning && explicitReasoning.trim().length > 0) {
-    return {
-      reasoningText: explicitReasoning.trim(),
-      isReasoningStreaming:
-        !!isStreaming && (!content || content.trim().length === 0),
-    };
-  }
-
-  const completeMatch = content.match(COMPLETE_THINK_REGEX);
-  if (completeMatch) {
-    return {
-      reasoningText: completeMatch[1].trim(),
-      isReasoningStreaming: false,
-    };
-  }
-
-  if (isStreaming) {
-    const streamingMatch = content.match(STREAMING_THINK_REGEX);
-    if (streamingMatch) {
-      return {
-        reasoningText: streamingMatch[1].trim(),
-        isReasoningStreaming: true,
-      };
-    }
-  }
-
-  return {
-    reasoningText: "",
-    isReasoningStreaming: false,
-  };
-}
-
-function stripThinkTag(content: string, isStreaming = false): string {
-  let cleaned = content.replace(COMPLETE_THINK_REGEX, "");
-  if (isStreaming) {
-    cleaned = cleaned.replace(STREAMING_THINK_REGEX, "");
-  }
-  return cleaned;
-}
-
-function stripFileTag(content: string, isStreaming = false): string {
-  let cleaned = content.replace(FILES_TAG_REGEX, "").replace(/\n{3,}/g, "\n\n");
-
-  if (isStreaming) {
-    cleaned = cleaned.replace(PARTIAL_FILE_REGEX, "");
-  }
-
-  cleaned = cleaned.replace(/<\/file>/g, "");
-
-  return cleaned.trim();
+  onBlockRender?: (
+    blockId: string,
+    kind: DisplayBlock["kind"],
+    isLive: boolean,
+  ) => void;
 }
 
 const AUTO_HEAL_PREFIX = "The app has a build/runtime error";
@@ -113,208 +63,79 @@ function formatTime(timestamp: string): string {
   });
 }
 
-function formatRelativeTime(timestamp: string): string {
-  const ts = new Date(timestamp).getTime();
-  if (Number.isNaN(ts)) return "";
-  const diffMs = Math.max(0, Date.now() - ts);
-  const diffMins = Math.floor(diffMs / 60_000);
-  if (diffMins < 1) return "just now";
-  if (diffMins < 60) return `${diffMins}min ago`;
-  const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return `${diffDays}d ago`;
-  return formatTime(timestamp);
+interface DisplayBlockRendererProps {
+  block: DisplayBlock;
+  files?: Record<string, string>;
+  onOpenFile?: (path: string, range?: FileLineRange) => void;
+  onBlockRender?: (
+    blockId: string,
+    kind: DisplayBlock["kind"],
+    isLive: boolean,
+  ) => void;
 }
 
-function MarkdownContent({ content }: { content: string }) {
-  return (
-    <div className="prose prose-sm dark:prose-invert max-w-none w-full min-w-0 break-words [overflow-wrap:anywhere] text-sm leading-6 text-foreground/95 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:tracking-tight [&_h1]:mt-4 [&_h1]:mb-2 [&_h1:first-child]:mt-0 [&_h2]:text-[15px] [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:mt-3.5 [&_h2]:mb-1.5 [&_h2:first-child]:mt-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1 [&_h3:first-child]:mt-0 [&_p]:mb-2.5 [&_p:last-child]:mb-0 [&_ul]:my-2 [&_ul]:pl-5 [&_ul]:list-disc [&_ul]:text-sm [&_ol]:my-2 [&_ol]:pl-5 [&_ol]:list-decimal [&_ol]:text-sm [&_li]:my-1 [&_li]:leading-6 [&_strong]:font-semibold [&_strong]:text-foreground [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_blockquote]:my-2.5 [&_hr]:my-3 [&_hr]:border-border/60 overflow-hidden">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        urlTransform={(uri) => {
-          const trimmed = uri.trim();
-          if (!trimmed) return "";
-          if (trimmed.startsWith("#")) return trimmed;
-          if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
-          try {
-            const parsed = new URL(trimmed);
-            if (
-              parsed.protocol === "http:" ||
-              parsed.protocol === "https:" ||
-              parsed.protocol === "mailto:"
-            ) {
-              return trimmed;
+const DisplayBlockRenderer = React.memo(
+  function DisplayBlockRenderer({
+    block,
+    files,
+    onOpenFile,
+    onBlockRender,
+  }: DisplayBlockRendererProps) {
+    onBlockRender?.(block.id, block.kind, block.isLive);
+
+    if (block.kind === "text") {
+      return (
+        <MessageResponse className="w-full min-w-0 break-words [overflow-wrap:anywhere] text-sm leading-6 text-foreground/95">
+          {block.text}
+        </MessageResponse>
+      );
+    }
+
+    if (block.kind === "thought") {
+      return <ThoughtBlock block={block} />;
+    }
+
+    if (block.kind === "unknown-tool") {
+      const status =
+        block.state === "output-error"
+          ? "error"
+          : block.state === "input-streaming" || block.state === "input-available"
+            ? "running"
+            : undefined;
+      return (
+        <Trace className="py-0.5">
+          <Tool
+            toolName={block.toolName}
+            title={
+              status === "running"
+                ? `Running ${block.toolName}`
+                : block.path
+                  ? `${block.toolName} ${block.path}`
+                  : block.toolName
             }
-          } catch {
-            // Reject invalid or non-explicit schemes
-          }
-          return "";
-        }}
-        components={{
-          pre: MarkdownPre,
-          code: MarkdownCode,
-          table({
-            children,
-            node,
-            ...props
-          }: React.ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
-            return (
-              <div className="my-3 w-full max-w-full overflow-x-auto rounded-lg border border-border/60">
-                <table className="w-full text-[13px] text-left" {...props}>
-                  {children}
-                </table>
-              </div>
-            );
-          },
-          th({
-            children,
-            node,
-            ...props
-          }: React.ComponentPropsWithoutRef<"th"> & { node?: unknown }) {
-            return (
-              <th
-                className="border-b border-border/60 bg-muted/30 px-3 py-2 font-medium text-foreground whitespace-nowrap"
-                {...props}
-              >
-                {children}
-              </th>
-            );
-          },
-          td({
-            children,
-            node,
-            ...props
-          }: React.ComponentPropsWithoutRef<"td"> & { node?: unknown }) {
-            return (
-              <td
-                className="border-b border-border/40 px-3 py-1.5 text-muted-foreground last:border-b-0"
-                {...props}
-              >
-                {children}
-              </td>
-            );
-          },
-          a({
-            children,
-            href,
-            node,
-            ...props
-          }: React.ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
-            if (!href) {
-              return <span className="text-muted-foreground">{children}</span>;
-            }
-            return (
-              <a
-                href={href}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="text-primary underline-offset-4 hover:underline break-all [overflow-wrap:anywhere]"
-                {...props}
-              >
-                {children}
-              </a>
-            );
-          },
-        }}
-      >
-        {content}
-      </ReactMarkdown>
-    </div>
-  );
-}
+            output={block.errorText || block.output}
+            status={status}
+            defaultOpen={status === "error"}
+          />
+        </Trace>
+      );
+    }
 
-const PreContext = createContext(false);
-
-function MarkdownPre({
-  children,
-  node,
-  ...props
-}: React.ComponentPropsWithoutRef<"pre"> & { node?: unknown }) {
-  const [copied, setCopied] = useState(false);
-
-  let language = "code";
-  let rawCode = "";
-
-  if (React.isValidElement(children)) {
-    const childProps = children.props as {
-      className?: string;
-      children?: React.ReactNode;
-    };
-    const match = /language-(\w+)/.exec(childProps.className || "");
-    if (match) language = match[1];
-    rawCode =
-      typeof childProps.children === "string"
-        ? childProps.children.replace(/\n$/, "")
-        : String(childProps.children ?? "").replace(/\n$/, "");
-  }
-
-  const handleCopy = useCallback(() => {
-    if (!rawCode) return;
-    navigator.clipboard
-      .writeText(rawCode)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => { });
-  }, [rawCode]);
-
-  return (
-    <div className="relative my-3 w-full max-w-full rounded-lg border border-border/60 bg-muted/25 overflow-hidden font-mono text-xs not-prose">
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-border/50 bg-muted/30 text-[11px] text-muted-foreground select-none">
-        <span className="font-medium text-foreground/75 truncate uppercase tracking-wider">
-          {language}
-        </span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="hover:text-foreground text-[11px] font-medium cursor-pointer transition-colors"
-          aria-label={copied ? "Copied" : "Copy code"}
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre
-        className="p-3 overflow-x-auto text-xs leading-relaxed max-w-full w-full"
-        {...props}
-      >
-        <PreContext.Provider value={true}>{children}</PreContext.Provider>
-      </pre>
-    </div>
-  );
-}
-
-function MarkdownCode({
-  className,
-  children,
-  node,
-  ...props
-}: React.ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
-  const isInsidePre = useContext(PreContext);
-
-  if (isInsidePre) {
     return (
-      <code
-        className={cn("block w-fit min-w-full font-mono", className)}
-        {...props}
-      >
-        {children}
-      </code>
+      <FileActivityGroup
+        block={block}
+        files={files}
+        onOpenFile={onOpenFile}
+      />
     );
-  }
+  },
+  (prev, next) =>
+    areDisplayBlocksEqual(prev.block, next.block) &&
+    prev.files === next.files &&
+    prev.onOpenFile === next.onOpenFile,
+);
 
-  return (
-    <code
-      className="rounded bg-muted/60 border border-border/40 px-1.5 py-0.5 font-mono text-[13px] text-foreground break-all [overflow-wrap:anywhere]"
-      {...props}
-    >
-      {children}
-    </code>
-  );
-}
-
-export function MessageBubble({
+function MessageBubbleImpl({
   message,
   isStreaming,
   isAutoHealingProgress,
@@ -325,121 +146,45 @@ export function MessageBubble({
   onRetry,
   onUpgradePlan,
   onSummarizeAndContinue,
+  onBlockRender,
 }: MessageBubbleProps) {
-  /** Tracks which image is open in the lightbox (null = closed) */
   const [selectedImage, setSelectedImage] = useState<ImageAttachment | null>(
     null,
   );
-  const [copiedResponse, setCopiedResponse] = useState(false);
   const [localFeedback, setLocalFeedback] = useState<"like" | "dislike" | null>(
     message.feedback ?? null,
   );
 
   const isUser = message.role === "user";
-
-  const { reasoningText } = useMemo(() => {
-    if (isUser) return { reasoningText: "", isReasoningStreaming: false };
-    return extractReasoning(message.content, message.reasoning, !!isStreaming);
-  }, [isUser, message.content, message.reasoning, isStreaming]);
-
-  const hasReasoning = reasoningText.length > 0;
-
-  /**
-   * Clean the AI content for display:
-   * - Remove complete or streaming <think>...</think> blocks
-   * - Remove complete <file>...</file> blocks
-   * - During streaming, also remove partial/incomplete blocks
-   */
-  const displayContent = useMemo(() => {
-    if (isUser) return message.content;
-    const withoutThink = stripThinkTag(message.content, !!isStreaming);
-    return stripFileTag(withoutThink, !!isStreaming);
-  }, [isUser, message.content, isStreaming]);
-
-  const normalizedTraceSteps = useMemo(() => {
-    if (!Array.isArray(message.traceSteps) || message.traceSteps.length === 0) {
-      return undefined;
-    }
-    if (isStreaming) return message.traceSteps;
-    return message.traceSteps.map((step) =>
-      step.status === "running"
-        ? {
-          ...step,
-          status: undefined,
-          endedAt: step.endedAt ?? step.startedAt,
-        }
-        : step,
-    );
-  }, [isStreaming, message.traceSteps]);
-
-  const hasTraceSteps =
-    !isUser && Array.isArray(normalizedTraceSteps) && normalizedTraceSteps.length > 0;
-
-  const hasToolSteps = useMemo(
-    () =>
-      !isUser &&
-      Array.isArray(normalizedTraceSteps) &&
-      normalizedTraceSteps.some((s) => s.phase === "tool_use"),
-    [isUser, normalizedTraceSteps],
-  );
-
-  const { preToolExplanation, postToolSummary } = useMemo(() => {
-    if (!displayContent) {
-      return { preToolExplanation: "", postToolSummary: "" };
-    }
-    if (!hasToolSteps) {
-      return { preToolExplanation: "", postToolSummary: displayContent };
-    }
-    const summaryMatch = displayContent.match(/(?:^|\n)(##\s+Summary\b[\s\S]*)$/);
-    if (summaryMatch && summaryMatch.index !== undefined) {
-      const splitIdx =
-        displayContent[summaryMatch.index] === "\n"
-          ? summaryMatch.index + 1
-          : summaryMatch.index;
-      return {
-        preToolExplanation: displayContent.slice(0, splitIdx).trim(),
-        postToolSummary: displayContent.slice(splitIdx).trim(),
-      };
-    }
-    return { preToolExplanation: displayContent, postToolSummary: "" };
-  }, [displayContent, hasToolSteps]);
-
-  const activeFeedback = message.feedback !== undefined ? message.feedback : localFeedback;
-
-  const handleCopyResponse = useCallback(() => {
-    const textToCopy = displayContent || message.content;
-    if (!textToCopy) return;
-    navigator.clipboard
-      .writeText(textToCopy)
-      .then(() => {
-        setCopiedResponse(true);
-        setTimeout(() => setCopiedResponse(false), 2000);
-      })
-      .catch(() => {});
-  }, [displayContent, message.content]);
-
-  const handleFeedback = useCallback(
-    (next: "like" | "dislike") => {
-      const resolved = activeFeedback === next ? null : next;
-      setLocalFeedback(resolved);
-      onFeedback?.(message.id, resolved);
-    },
-    [activeFeedback, message.id, onFeedback],
-  );
-
-  /**
-   * Show trace fragments during streaming (for all modes) or whenever
-   * normalized trace steps / streamEnd exist on the message.
-   */
-  const showProgress =
-    !isUser &&
-    !message.traceSuperseded &&
-    (hasTraceSteps || Boolean(message.streamEnd) || !!isStreaming);
-
-  /** Whether this is an auto-heal message generated by the error listener */
+  const isSystem = message.role === "system";
   const isAutoHeal = isUser && message.content.startsWith(AUTO_HEAL_PREFIX);
 
-  // Render auto-heal message as system-style cards instead of user bubbles
+  const parts = useMemo(() => {
+    if (isUser || isSystem) return [];
+    return adaptChatMessageToParts(message, { isStreaming: !!isStreaming });
+  }, [isSystem, isUser, isStreaming, message]);
+
+  const blocks = useMemo(() => {
+    if (isUser || isSystem) return [];
+    return groupPartsToBlocks(parts, !!isStreaming);
+  }, [isStreaming, isSystem, isUser, parts]);
+
+  const copyableText = useMemo(
+    () => extractPlainTextForCopy(parts),
+    [parts],
+  );
+
+  const activeFeedback =
+    message.feedback !== undefined ? message.feedback : localFeedback;
+
+  const handleFeedback = useCallback(
+    (messageId: string, resolved: "like" | "dislike" | null) => {
+      setLocalFeedback(resolved);
+      onFeedback?.(messageId, resolved);
+    },
+    [onFeedback],
+  );
+
   if (isAutoHeal) {
     const attempt = extractAttemptNumber(message.content);
     const healDone = !isAutoHealingProgress;
@@ -472,7 +217,7 @@ export function MessageBubble({
             {healDone ? (
               <Check className="size-3 shrink-0" />
             ) : (
-              <Loader2 className="size-3 animate-spin shrink-0" />
+              <Loader2 className="size-3 animate-spin motion-reduce:animate-none shrink-0" />
             )}
             <span>
               {healDone
@@ -489,8 +234,7 @@ export function MessageBubble({
     );
   }
 
-  // Render system message (e.g. "Restored to version X") as centered pills
-  if (message.role === "system") {
+  if (isSystem) {
     return (
       <div className="group flex w-full flex-col items-center gap-1 animate-fade-in py-1">
         <div className="flex items-center gap-2 rounded-full border border-blue-500/20 bg-blue-500/10 px-3.5 py-1 text-xs text-blue-500">
@@ -504,16 +248,18 @@ export function MessageBubble({
     );
   }
 
-  // Render User Message
   if (isUser) {
     return (
-      <div className="group flex w-full flex-col items-end gap-1.5 animate-fade-in">
-        {/* Attached image thumbnails */}
+      <Message
+        from="user"
+        className="group w-full flex-col data-[align=end]:flex-col items-end gap-1.5 animate-fade-in"
+      >
         {message.images && message.images.length > 0 && (
           <div className="flex flex-wrap justify-end gap-1.5 max-w-[88%] sm:max-w-[78%]">
             {message.images.map((img, index) => (
               <button
                 key={index}
+                type="button"
                 onClick={() => setSelectedImage(img)}
                 className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-border/60 bg-background cursor-pointer transition-opacity hover:opacity-80"
               >
@@ -530,18 +276,16 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* User Prompt Bubble */}
-        <div className="max-w-[88%] sm:max-w-[80%] rounded-2xl rounded-tr-xs bg-secondary/80 border border-border/60 px-3.5 py-2 text-sm text-foreground shadow-xs">
+        <MessageContent className="items-end">
           <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-6 font-normal">
-            {displayContent}
+            {message.content}
           </p>
-        </div>
+        </MessageContent>
 
-        <span className="px-1 text-[10px] text-muted-foreground/60">
+        <span className="px-1 text-[10px] text-muted-foreground/60 whitespace-nowrap">
           {formatTime(message.timestamp)}
         </span>
 
-        {/* Image lightbox */}
         {selectedImage && (
           <Dialog
             open={!!selectedImage}
@@ -574,120 +318,142 @@ export function MessageBubble({
             </DialogContent>
           </Dialog>
         )}
-      </div>
+      </Message>
     );
   }
 
-  // Render Assistant Message (no card background, no header/icons, compact typography;
-  // pre-tool explanation renders before Reading/Writing Files)
+  const streamEnd = message.streamEnd;
+  const endMeta = streamEnd ? getStreamEndReasonMeta(streamEnd.reason) : null;
+  const hasTurnContent = blocks.some(
+    (b) =>
+      b.kind === "text" ||
+      b.kind === "read-group" ||
+      b.kind === "write-group" ||
+      b.kind === "unknown-tool" ||
+      (b.kind === "thought" && !b.endReason),
+  );
+  const hasTextContent = blocks.some((b) => b.kind === "text");
+  const isSuperseded =
+    Boolean(message.traceSuperseded) || streamEnd?.reason === "superseded";
+
+  if (isSuperseded) {
+    return null;
+  }
+
   return (
-    <div className="group flex w-full max-w-full min-w-0 flex-col gap-1.5 py-1 animate-fade-in overflow-hidden">
-      {/* Explanation emitted before reading/writing files */}
-      {preToolExplanation && <MarkdownContent content={preToolExplanation} />}
+    <Message
+      from="assistant"
+      aria-busy={Boolean(isStreaming)}
+      aria-live={isStreaming ? "polite" : "off"}
+      className="group w-full max-w-full min-w-0 flex-col gap-1.5 py-1 animate-fade-in"
+    >
+      <MessageContent className="w-full max-w-full min-w-0 gap-2">
+        {blocks.map((block) => (
+          <DisplayBlockRenderer
+            key={block.id}
+            block={block}
+            files={files}
+            onOpenFile={onOpenFile}
+            onBlockRender={onBlockRender}
+          />
+        ))}
 
-      {/* Normalized Agent Trace (Thinking, Reading/Writing Files, Errors, Stopped, Confirmations, Retry) */}
-      {showProgress ? (
-        hasTraceSteps || message.streamEnd ? (
-          <div className="w-full max-w-full min-w-0">
-            <GenerationProgress
-              traceSteps={normalizedTraceSteps}
-              streamEnd={message.streamEnd}
-              traceSuperseded={message.traceSuperseded}
-              isStreaming={!!isStreaming}
-              files={files}
-              onOpenFile={onOpenFile}
-              onRetry={onRetry}
-              onUpgradePlan={onUpgradePlan}
-              onSummarizeAndContinue={onSummarizeAndContinue}
-            />
+        {streamEnd && streamEnd.reason === "tool_error" ? (
+          <StackTrace trace={streamEnd.message || "Tool execution failed"} />
+        ) : null}
+
+        {streamEnd &&
+        endMeta?.uiPattern === "confirmation" &&
+        streamEnd.reason === "budget_exhausted" ? (
+          <Confirmation
+            title={endMeta.confirmationTitle ?? endMeta.label}
+            description={streamEnd.message || endMeta.confirmationDescription}
+            confirmLabel={endMeta.confirmationCtaLabel ?? "Upgrade plan"}
+            onConfirm={onUpgradePlan}
+          />
+        ) : null}
+
+        {streamEnd &&
+        endMeta?.uiPattern === "confirmation" &&
+        streamEnd.reason === "context_length_exceeded" ? (
+          <Confirmation
+            title={endMeta.confirmationTitle ?? endMeta.label}
+            description={streamEnd.message || endMeta.confirmationDescription}
+            confirmLabel={
+              endMeta.confirmationCtaLabel ?? "Summarize and continue"
+            }
+            onConfirm={onSummarizeAndContinue}
+          />
+        ) : null}
+
+        {streamEnd &&
+        !isStreaming &&
+        endMeta?.uiPattern !== "confirmation" &&
+        streamEnd.retryable &&
+        onRetry ? (
+          <div className="pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRetry}
+              className="h-7 gap-1.5 px-2.5 text-xs text-foreground/85 hover:text-foreground cursor-pointer"
+            >
+              <RotateCcw className="size-3.5" />
+              <span>{endMeta?.actionLabel ?? "Retry"}</span>
+            </Button>
           </div>
-        ) : (
-          isStreaming && (
-            <Reasoning status="running" title="Thinking…" className="my-0.5" />
-          )
-        )
-      ) : hasReasoning ? (
-        <Reasoning
-          title="Thought"
-          description={
-            message.reasoningDuration ? `${message.reasoningDuration}s` : undefined
-          }
-          className="my-0.5"
-        >
-          {reasoningText}
-        </Reasoning>
-      ) : null}
+        ) : null}
 
-      {/* Post-tool Summary / Standard Markdown Content */}
-      {postToolSummary && <MarkdownContent content={postToolSummary} />}
+        {message.mode === "plan" &&
+        !isStreaming &&
+        onExecutePlan &&
+        hasTextContent ? (
+          <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+            <span className="truncate font-medium text-foreground/80">
+              Plan ready to build
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onExecutePlan(message.content)}
+              className="h-7 px-3 text-xs font-medium shrink-0 cursor-pointer"
+            >
+              Build This Plan
+            </Button>
+          </div>
+        ) : null}
+      </MessageContent>
 
-      {/* Plan Execution Action */}
-      {message.mode === "plan" && !isStreaming && onExecutePlan && displayContent && (
-        <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
-          <span className="truncate font-medium text-foreground/80">Plan ready to build</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onExecutePlan(message.content)}
-            className="h-7 px-3 text-xs font-medium shrink-0 cursor-pointer"
-          >
-            Build This Plan
-          </Button>
-        </div>
+      {!isStreaming && hasTurnContent && (
+        <ResponseFooter
+          messageId={message.id}
+          copyText={copyableText || cleanLegacyCopyFallback(message.content)}
+          completedTimestamp={message.completedAt ?? message.timestamp}
+          feedback={activeFeedback}
+          onFeedback={handleFeedback}
+        />
       )}
-
-      {/* End-of-response Actions: Copy, Like, Dislike, Relative Time */}
-      {!isStreaming && (
-        <div className="mt-1 flex items-center gap-1.5 text-muted-foreground/70">
-          <button
-            type="button"
-            onClick={handleCopyResponse}
-            className="inline-flex size-6 items-center justify-center rounded-md hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
-            aria-label={copiedResponse ? "Copied response" : "Copy response"}
-            title={copiedResponse ? "Copied" : "Copy"}
-          >
-            {copiedResponse ? (
-              <Check className="size-3.5 text-emerald-500" />
-            ) : (
-              <Copy className="size-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleFeedback("like")}
-            className={cn(
-              "inline-flex size-6 items-center justify-center rounded-md hover:bg-muted/60 transition-colors cursor-pointer",
-              activeFeedback === "like"
-                ? "text-emerald-500 bg-emerald-500/10"
-                : "hover:text-foreground",
-            )}
-            aria-label="Like response"
-            aria-pressed={activeFeedback === "like"}
-            title="Helpful"
-          >
-            <ThumbsUp className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleFeedback("dislike")}
-            className={cn(
-              "inline-flex size-6 items-center justify-center rounded-md hover:bg-muted/60 transition-colors cursor-pointer",
-              activeFeedback === "dislike"
-                ? "text-rose-500 bg-rose-500/10"
-                : "hover:text-foreground",
-            )}
-            aria-label="Dislike response"
-            aria-pressed={activeFeedback === "dislike"}
-            title="Not helpful"
-          >
-            <ThumbsDown className="size-3.5" />
-          </button>
-          <span className="ml-1 text-[11px] text-muted-foreground/60 tabular-nums select-none">
-            {formatRelativeTime(message.timestamp)}
-          </span>
-        </div>
-      )}
-    </div>
+    </Message>
   );
 }
+
+function cleanLegacyCopyFallback(raw: string): string {
+  if (!raw) return "";
+  return raw
+    .replace(/<(?:think|thought|reasoning)>[\s\S]*?<\/(?:think|thought|reasoning)>/gi, "")
+    .replace(/<file\s+path="[^"]+">\n?[\s\S]*?\n?<\/file>/g, "")
+    .trim();
+}
+
+export const MessageBubble = React.memo(
+  MessageBubbleImpl,
+  (prev, next) =>
+    prev.message === next.message &&
+    prev.isStreaming === next.isStreaming &&
+    prev.isAutoHealingProgress === next.isAutoHealingProgress &&
+    prev.files === next.files &&
+    prev.onOpenFile === next.onOpenFile &&
+    prev.onFeedback === next.onFeedback,
+);
