@@ -1,11 +1,19 @@
 "use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FileTree,
+  FileTreeFile,
+  FileTreeFolder,
+  FileTreeIcon,
+  FileTreeName,
+} from "@/components/ai-elements/file-tree";
+import { FileText, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { ChevronDown, ChevronRight, FileText, Folder } from "@/components/icons";
-import React, { useState } from "react";
 
 interface TreeNode {
   name: string;
-  path?: string;
+  path: string;
   children?: TreeNode[];
 }
 
@@ -13,24 +21,25 @@ export interface FileExplorerProps {
   files: Record<string, string>;
   activeFile: string;
   onFileSelect: (filePath: string) => void;
+  className?: string;
+  onCloseMobile?: () => void;
 }
 
-interface TreeNodeItemProps {
-  node: TreeNode;
-  depth: number;
-  activeFile: string;
-  onFileSelect: (filePath: string) => void;
-}
-
-function buildFileTree(files: string[]): TreeNode[] {
+function buildFileTree(filePaths: string[]): {
+  nodes: TreeNode[];
+  folderPaths: string[];
+} {
   const root: TreeNode[] = [];
+  const folderSet = new Set<string>();
 
-  for (const filePath of files) {
-    const parts = filePath.split("/");
+  for (const filePath of filePaths) {
+    const parts = filePath.split("/").filter(Boolean);
     let currentLevel = root;
+    let runningPath = "";
 
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
+      runningPath = runningPath ? `${runningPath}/${part}` : part;
       const isFile = i === parts.length - 1;
 
       let existingNode = currentLevel.find((node) => node.name === part);
@@ -38,128 +47,152 @@ function buildFileTree(files: string[]): TreeNode[] {
       if (!existingNode) {
         existingNode = isFile
           ? { name: part, path: filePath }
-          : { name: part, children: [] };
+          : { name: part, path: runningPath, children: [] };
         currentLevel.push(existingNode);
       }
+
       if (!isFile && existingNode.children) {
+        folderSet.add(runningPath);
         currentLevel = existingNode.children;
       }
     }
   }
 
-  function sortTree(node: TreeNode[]): TreeNode[] {
-    return node.sort((a, b) => {
-      const aIsFolder = !!a.children;
-      const bIsFolder = !!b.children;
-
+  function sortRecursively(nodes: TreeNode[]): TreeNode[] {
+    nodes.sort((a, b) => {
+      const aIsFolder = Boolean(a.children);
+      const bIsFolder = Boolean(b.children);
       if (aIsFolder && !bIsFolder) return -1;
       if (!aIsFolder && bIsFolder) return 1;
       return a.name.localeCompare(b.name);
     });
-  }
-
-  function sortRecursively(node: TreeNode[]): TreeNode[] {
-    const sorted = sortTree(node);
-    for (const node of sorted) {
+    for (const node of nodes) {
       if (node.children) {
-        node.children = sortRecursively(node.children);
+        sortRecursively(node.children);
       }
     }
-    return sorted;
+    return nodes;
   }
-  return sortRecursively(root);
+
+  return {
+    nodes: sortRecursively(root),
+    folderPaths: Array.from(folderSet),
+  };
 }
 
-function TreeNodeItem({
-  node,
-  depth,
-  activeFile,
-  onFileSelect,
-}: TreeNodeItemProps) {
-  const [isOpen, setIsOpen] = useState(true);
-  const isFolder = !!node.children;
-  const isActive = node.path === activeFile;
+function renderTreeNodes(nodes: TreeNode[]): React.ReactNode {
+  return nodes.map((node) => {
+    if (node.children) {
+      return (
+        <FileTreeFolder key={node.path} path={node.path} name={node.name}>
+          {renderTreeNodes(node.children)}
+        </FileTreeFolder>
+      );
+    }
 
-  if (isFolder) {
     return (
-      <div>
-        {/* Folder row */}
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="flex w-full cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted-foreground hover:bg-muted-foreground/10"
-          style={{ paddingLeft: `${depth * 12 + 6}px` }}
-        >
-          {isOpen ? (
-            <ChevronDown className="size-3.5 shrink-0" />
-          ) : (
-            <ChevronRight className="size-3.5 shrink-0" />
-          )}
-          <Folder className="size-3.5 shrink-0" />
-          <span className="truncate">{node.name}</span>
-        </button>
-
-        {/* Folder children (collapsible) */}
-        {isOpen &&
-          node.children?.map((child) => (
-            <TreeNodeItem
-              key={child.path ?? child.name}
-              node={child}
-              depth={depth + 1}
-              activeFile={activeFile}
-              onFileSelect={onFileSelect}
-            />
-          ))}
-      </div>
+      <FileTreeFile
+        key={node.path}
+        path={node.path}
+        name={node.name}
+        icon={<FileText className="size-3.5 shrink-0 text-muted-foreground" />}
+      />
     );
-  }
-
-  // File row
-  return (
-    <button
-      onClick={() => node.path && onFileSelect(node.path)}
-      className={cn(
-        "flex w-full cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-sm transition-colors duration-150",
-        isActive
-          ? "bg-accent text-accent-foreground"
-          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-      )}
-      style={{ paddingLeft: `${depth * 12 + 6}px` }}
-    >
-      <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="truncate">{node.name}</span>
-    </button>
-  );
+  });
 }
 
 export function FileExplorer({
   files,
   activeFile,
   onFileSelect,
+  className,
+  onCloseMobile,
 }: FileExplorerProps) {
-  const filePath = Object.keys(files);
-  const tree = buildFileTree(filePath);
+  const filePaths = useMemo(() => Object.keys(files), [files]);
+  const { nodes, folderPaths } = useMemo(
+    () => buildFileTree(filePaths),
+    [filePaths],
+  );
+
+  const seenFoldersRef = useRef<Set<string>>(new Set(folderPaths));
+  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(
+    () => new Set(folderPaths),
+  );
+
+  useEffect(() => {
+    const newFolders = folderPaths.filter((p) => !seenFoldersRef.current.has(p));
+    if (newFolders.length === 0) return;
+    newFolders.forEach((p) => seenFoldersRef.current.add(p));
+    setExpandedPaths((prev) => {
+      const next = new Set(prev);
+      newFolders.forEach((p) => next.add(p));
+      return next;
+    });
+  }, [folderPaths]);
+
+  const handleSelect = useCallback(
+    (path: string) => {
+      if (files[path] !== undefined) {
+        onFileSelect(path);
+        onCloseMobile?.();
+        return;
+      }
+
+      setExpandedPaths((prev) => {
+        const next = new Set(prev);
+        if (next.has(path)) {
+          next.delete(path);
+        } else {
+          next.add(path);
+        }
+        return next;
+      });
+    },
+    [files, onFileSelect, onCloseMobile],
+  );
 
   return (
-    <div className="flex h-full flex-col border-r border-border bg-background">
-      {/* Header */}
-      <div className="flex h-10 items-center px-3 border-b border-border">
-        <span className="text-sm font-medium text-muted-foreground uppercase tracking-wider">
+    <div
+      className={cn(
+        "flex h-full flex-col border-r border-border bg-background",
+        className,
+      )}
+    >
+      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Files
         </span>
+        {onCloseMobile ? (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close file explorer"
+            className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"
+          >
+            <X className="size-3.5" />
+          </button>
+        ) : null}
       </div>
 
-      {/* Tree view */}
-      <div className="flex-1 overflow-y-auto p-2">
-        {tree.map((node) => (
-          <TreeNodeItem
-            key={node.path ?? node.name}
-            node={node}
-            depth={0}
-            activeFile={activeFile}
-            onFileSelect={onFileSelect}
-          />
-        ))}
+      <div className="flex-1 overflow-y-auto">
+        {nodes.length > 0 ? (
+          <FileTree
+            expanded={expandedPaths}
+            onExpandedChange={setExpandedPaths}
+            selectedPath={activeFile}
+            onSelect={handleSelect}
+            className="rounded-none border-none bg-transparent font-sans text-xs"
+          >
+            {renderTreeNodes(nodes)}
+          </FileTree>
+        ) : (
+          <div className="p-3 text-xs text-muted-foreground">
+            No files in project
+          </div>
+        )}
       </div>
     </div>
   );
 }
+
+export { FileTreeIcon, FileTreeName };
