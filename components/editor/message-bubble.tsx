@@ -1,25 +1,35 @@
 "use client";
 
-import { cn } from "@/lib/utils";
-import { ChatMessage, ImageAttachment } from "@/types/chat";
+import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import {
   Check,
-  Copy,
   Loader2,
   RotateCcw,
-  ThumbsDown,
-  ThumbsUp,
   Wrench,
 } from "@/components/icons";
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { Button } from "../ui/button";
-import remarkGfm from "remark-gfm";
-import ReactMarkdown from "react-markdown";
-import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
-import { GenerationProgress } from "./generation-progress";
-import { Reasoning } from "@/components/ai-elements/reasoning";
+import {
+  Message,
+  MessageResponse,
+} from "@/components/ai-elements/message";
+import { FileActivityGroup } from "@/components/editor/file-activity-group";
+import { ResponseFooter } from "@/components/editor/response-footer";
+import { ThoughtBlock } from "@/components/editor/thought-block";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { getStreamEndReasonMeta } from "@/lib/agent-stream-reasons";
 import type { FileLineRange } from "@/lib/editor/file-deep-link";
-import Image from "next/image";
+import {
+  areDisplayBlocksEqual,
+  groupPartsToBlocks,
+} from "@/lib/editor/group-message-parts";
+import {
+  adaptChatMessageToParts,
+  extractPlainTextForCopy,
+} from "@/lib/editor/message-parts-adapter";
+import { cn } from "@/lib/utils";
+import type { ChatMessage, ImageAttachment } from "@/types/chat";
+import type { DisplayBlock } from "@/types/message-parts";
 
 export interface MessageBubbleProps {
   message: ChatMessage;
@@ -32,293 +42,85 @@ export interface MessageBubbleProps {
   onRetry?: () => void;
   onUpgradePlan?: () => void;
   onSummarizeAndContinue?: () => void;
+  onBlockRender?: (blockId: string) => void;
 }
 
-const FILES_TAG_REGEX = /<file\s+path="[^"]+">\n?[\s\S]*?\n?<\/file>/g;
-
-const PARTIAL_FILE_REGEX = /<file\s+path="[^"]+">[\s\S]*$/;
-
-const COMPLETE_THINK_REGEX =
-  /<(?:think|thought|reasoning)>([\s\S]*?)<\/(?:think|thought|reasoning)>/i;
-
-const STREAMING_THINK_REGEX = /<(?:think|thought|reasoning)>([\s\S]*)$/i;
-
-function extractReasoning(
-  content: string,
-  explicitReasoning?: string,
-  isStreaming = false,
-): { reasoningText: string; isReasoningStreaming: boolean } {
-  if (explicitReasoning && explicitReasoning.trim().length > 0) {
-    return {
-      reasoningText: explicitReasoning.trim(),
-      isReasoningStreaming:
-        !!isStreaming && (!content || content.trim().length === 0),
-    };
-  }
-
-  const completeMatch = content.match(COMPLETE_THINK_REGEX);
-  if (completeMatch) {
-    return {
-      reasoningText: completeMatch[1].trim(),
-      isReasoningStreaming: false,
-    };
-  }
-
-  if (isStreaming) {
-    const streamingMatch = content.match(STREAMING_THINK_REGEX);
-    if (streamingMatch) {
-      return {
-        reasoningText: streamingMatch[1].trim(),
-        isReasoningStreaming: true,
-      };
-    }
-  }
-
-  return {
-    reasoningText: "",
-    isReasoningStreaming: false,
-  };
-}
-
-function stripThinkTag(content: string, isStreaming = false): string {
-  let cleaned = content.replace(COMPLETE_THINK_REGEX, "");
-  if (isStreaming) {
-    cleaned = cleaned.replace(STREAMING_THINK_REGEX, "");
-  }
-  return cleaned;
-}
-
-function stripFileTag(content: string, isStreaming = false): string {
-  let cleaned = content.replace(FILES_TAG_REGEX, "").replace(/\n{3,}/g, "\n\n");
-
-  if (isStreaming) {
-    cleaned = cleaned.replace(PARTIAL_FILE_REGEX, "");
-  }
-
-  cleaned = cleaned.replace(/<\/file>/g, "");
-
-  return cleaned.trim();
-}
-
-const AUTO_HEAL_PREFIX = "The app has a build/runtime error";
-
-function extractAttemptNumber(content: string): number {
-  const match = content.match(/\(attempt (\d+)\/\d+\)/);
-  return match ? parseInt(match[1], 10) : 1;
-}
+const AUTO_HEAL_PREFIX = "[AUTO-HEAL]";
 
 function formatTime(timestamp: string): string {
-  return new Date(timestamp).toLocaleTimeString([], {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-function formatRelativeTime(timestamp: string): string {
-  const ts = new Date(timestamp).getTime();
-  if (Number.isNaN(ts)) return "";
-  const diffMs = Math.max(0, Date.now() - ts);
-  const diffMins = Math.floor(diffMs / 60_000);
-  if (diffMins < 1) return "just now";
-  if (diffMins < 60) return `${diffMins}min ago`;
-  const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return `${diffDays}d ago`;
-  return formatTime(timestamp);
+interface DisplayBlockRendererProps {
+  block: DisplayBlock;
+  files?: Record<string, string>;
+  onOpenFile?: (path: string, range?: FileLineRange) => void;
+  onBlockRender?: (blockId: string) => void;
 }
 
-function MarkdownContent({ content }: { content: string }) {
-  return (
-    <div className="prose prose-sm dark:prose-invert max-w-none w-full min-w-0 break-words [overflow-wrap:anywhere] text-sm leading-6 text-foreground/95 [&_h1]:text-base [&_h1]:font-semibold [&_h1]:tracking-tight [&_h1]:mt-4 [&_h1]:mb-2 [&_h1:first-child]:mt-0 [&_h2]:text-[15px] [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:mt-3.5 [&_h2]:mb-1.5 [&_h2:first-child]:mt-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1 [&_h3:first-child]:mt-0 [&_p]:mb-2.5 [&_p:last-child]:mb-0 [&_ul]:my-2 [&_ul]:pl-5 [&_ul]:list-disc [&_ul]:text-sm [&_ol]:my-2 [&_ol]:pl-5 [&_ol]:list-decimal [&_ol]:text-sm [&_li]:my-1 [&_li]:leading-6 [&_strong]:font-semibold [&_strong]:text-foreground [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_blockquote]:my-2.5 [&_hr]:my-3 [&_hr]:border-border/60 overflow-hidden">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        urlTransform={(uri) => {
-          const trimmed = uri.trim();
-          if (!trimmed) return "";
-          if (trimmed.startsWith("#")) return trimmed;
-          if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
-          try {
-            const parsed = new URL(trimmed);
-            if (
-              parsed.protocol === "http:" ||
-              parsed.protocol === "https:" ||
-              parsed.protocol === "mailto:"
-            ) {
-              return trimmed;
-            }
-          } catch {
-            // Reject invalid or non-explicit schemes
-          }
-          return "";
-        }}
-        components={{
-          pre: MarkdownPre,
-          code: MarkdownCode,
-          table({
-            children,
-            node,
-            ...props
-          }: React.ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
-            return (
-              <div className="my-3 w-full max-w-full overflow-x-auto rounded-lg border border-border/60">
-                <table className="w-full text-[13px] text-left" {...props}>
-                  {children}
-                </table>
-              </div>
-            );
-          },
-          th({
-            children,
-            node,
-            ...props
-          }: React.ComponentPropsWithoutRef<"th"> & { node?: unknown }) {
-            return (
-              <th
-                className="border-b border-border/60 bg-muted/30 px-3 py-2 font-medium text-foreground whitespace-nowrap"
-                {...props}
-              >
-                {children}
-              </th>
-            );
-          },
-          td({
-            children,
-            node,
-            ...props
-          }: React.ComponentPropsWithoutRef<"td"> & { node?: unknown }) {
-            return (
-              <td
-                className="border-b border-border/40 px-3 py-1.5 text-muted-foreground last:border-b-0"
-                {...props}
-              >
-                {children}
-              </td>
-            );
-          },
-          a({
-            children,
-            href,
-            node,
-            ...props
-          }: React.ComponentPropsWithoutRef<"a"> & { node?: unknown }) {
-            if (!href) {
-              return <span className="text-muted-foreground">{children}</span>;
-            }
-            return (
-              <a
-                href={href}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="text-primary underline-offset-4 hover:underline break-all [overflow-wrap:anywhere]"
-                {...props}
-              >
-                {children}
-              </a>
-            );
-          },
-        }}
-      >
-        {content}
-      </ReactMarkdown>
-    </div>
-  );
-}
+const DisplayBlockRenderer = React.memo(
+  function DisplayBlockRenderer({
+    block,
+    files,
+    onOpenFile,
+    onBlockRender,
+  }: DisplayBlockRendererProps) {
+    onBlockRender?.(block.id);
 
-const PreContext = createContext(false);
+    if (block.kind === "thought") {
+      return <ThoughtBlock block={block} />;
+    }
 
-function MarkdownPre({
-  children,
-  node,
-  ...props
-}: React.ComponentPropsWithoutRef<"pre"> & { node?: unknown }) {
-  const [copied, setCopied] = useState(false);
+    if (block.kind === "read-group" || block.kind === "write-group") {
+      return (
+        <FileActivityGroup
+          block={block}
+          files={files}
+          onOpenFile={onOpenFile}
+        />
+      );
+    }
 
-  let language = "code";
-  let rawCode = "";
+    if (block.kind === "text") {
+      return (
+        <MessageResponse className="w-full min-w-0 break-words [overflow-wrap:anywhere] text-sm leading-6 text-foreground/95">
+          {block.text}
+        </MessageResponse>
+      );
+    }
 
-  if (React.isValidElement(children)) {
-    const childProps = children.props as {
-      className?: string;
-      children?: React.ReactNode;
-    };
-    const match = /language-(\w+)/.exec(childProps.className || "");
-    if (match) language = match[1];
-    rawCode =
-      typeof childProps.children === "string"
-        ? childProps.children.replace(/\n$/, "")
-        : String(childProps.children ?? "").replace(/\n$/, "");
-  }
-
-  const handleCopy = useCallback(() => {
-    if (!rawCode) return;
-    navigator.clipboard
-      .writeText(rawCode)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => { });
-  }, [rawCode]);
-
-  return (
-    <div className="relative my-3 w-full max-w-full rounded-lg border border-border/60 bg-muted/25 overflow-hidden font-mono text-xs not-prose">
-      <div className="flex items-center justify-between px-3 py-1.5 border-b border-border/50 bg-muted/30 text-[11px] text-muted-foreground select-none">
-        <span className="font-medium text-foreground/75 truncate uppercase tracking-wider">
-          {language}
-        </span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="hover:text-foreground text-[11px] font-medium cursor-pointer transition-colors"
-          aria-label={copied ? "Copied" : "Copy code"}
-        >
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre
-        className="p-3 overflow-x-auto text-xs leading-relaxed max-w-full w-full"
-        {...props}
-      >
-        <PreContext.Provider value={true}>{children}</PreContext.Provider>
-      </pre>
-    </div>
-  );
-}
-
-function MarkdownCode({
-  className,
-  children,
-  node,
-  ...props
-}: React.ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
-  const isInsidePre = useContext(PreContext);
-
-  if (isInsidePre) {
     return (
-      <code
-        className={cn("block w-fit min-w-full font-mono", className)}
-        {...props}
+      <div
+        data-slot="unknown-tool-block"
+        className="flex items-center gap-2 py-0.5 text-xs text-muted-foreground"
       >
-        {children}
-      </code>
+        <span className="truncate font-medium text-foreground/80">
+          {block.toolName || "Tool"}
+        </span>
+        {block.path ? (
+          <span className="truncate text-muted-foreground/80">{block.path}</span>
+        ) : null}
+        {block.errorText || block.output ? (
+          <span className="truncate text-muted-foreground/80">
+            {block.errorText ?? block.output}
+          </span>
+        ) : null}
+      </div>
     );
-  }
+  },
+  (prev, next) =>
+    areDisplayBlocksEqual(prev.block, next.block) &&
+    prev.files === next.files &&
+    prev.onOpenFile === next.onOpenFile &&
+    prev.onBlockRender === next.onBlockRender,
+);
 
-  return (
-    <code
-      className="rounded bg-muted/60 border border-border/40 px-1.5 py-0.5 font-mono text-[13px] text-foreground break-all [overflow-wrap:anywhere]"
-      {...props}
-    >
-      {children}
-    </code>
-  );
-}
-
-export function MessageBubble({
+export const MessageBubble = React.memo(function MessageBubble({
   message,
-  isStreaming,
-  isAutoHealingProgress,
+  isStreaming = false,
+  isAutoHealingProgress = false,
   files,
   onOpenFile,
   onFeedback,
@@ -326,126 +128,36 @@ export function MessageBubble({
   onRetry,
   onUpgradePlan,
   onSummarizeAndContinue,
+  onBlockRender,
 }: MessageBubbleProps) {
-  /** Tracks which image is open in the lightbox (null = closed) */
   const [selectedImage, setSelectedImage] = useState<ImageAttachment | null>(
     null,
   );
-  const [copiedResponse, setCopiedResponse] = useState(false);
-  const [localFeedback, setLocalFeedback] = useState<"like" | "dislike" | null>(
-    message.feedback ?? null,
-  );
-
   const isUser = message.role === "user";
-
-  const { reasoningText } = useMemo(() => {
-    if (isUser) return { reasoningText: "", isReasoningStreaming: false };
-    return extractReasoning(message.content, message.reasoning, !!isStreaming);
-  }, [isUser, message.content, message.reasoning, isStreaming]);
-
-  const hasReasoning = reasoningText.length > 0;
-
-  /**
-   * Clean the AI content for display:
-   * - Remove complete or streaming <think>...</think> blocks
-   * - Remove complete <file>...</file> blocks
-   * - During streaming, also remove partial/incomplete blocks
-   */
-  const displayContent = useMemo(() => {
-    if (isUser) return message.content;
-    const withoutThink = stripThinkTag(message.content, !!isStreaming);
-    return stripFileTag(withoutThink, !!isStreaming);
-  }, [isUser, message.content, isStreaming]);
-
-  const normalizedTraceSteps = useMemo(() => {
-    if (!Array.isArray(message.traceSteps) || message.traceSteps.length === 0) {
-      return undefined;
-    }
-    if (isStreaming) return message.traceSteps;
-    return message.traceSteps.map((step) =>
-      step.status === "running"
-        ? {
-          ...step,
-          status: undefined,
-          endedAt: step.endedAt ?? step.startedAt,
-        }
-        : step,
-    );
-  }, [isStreaming, message.traceSteps]);
-
-  const hasTraceSteps =
-    !isUser && Array.isArray(normalizedTraceSteps) && normalizedTraceSteps.length > 0;
-
-  const hasToolSteps = useMemo(
-    () =>
-      !isUser &&
-      Array.isArray(normalizedTraceSteps) &&
-      normalizedTraceSteps.some((s) => s.phase === "tool_use"),
-    [isUser, normalizedTraceSteps],
-  );
-
-  const { preToolExplanation, postToolSummary } = useMemo(() => {
-    if (!displayContent) {
-      return { preToolExplanation: "", postToolSummary: "" };
-    }
-    if (!hasToolSteps) {
-      return { preToolExplanation: "", postToolSummary: displayContent };
-    }
-    const summaryMatch = displayContent.match(/(?:^|\n)(##\s+Summary\b[\s\S]*)$/);
-    if (summaryMatch && summaryMatch.index !== undefined) {
-      const splitIdx =
-        displayContent[summaryMatch.index] === "\n"
-          ? summaryMatch.index + 1
-          : summaryMatch.index;
-      return {
-        preToolExplanation: displayContent.slice(0, splitIdx).trim(),
-        postToolSummary: displayContent.slice(splitIdx).trim(),
-      };
-    }
-    return { preToolExplanation: displayContent, postToolSummary: "" };
-  }, [displayContent, hasToolSteps]);
-
-  const activeFeedback = message.feedback !== undefined ? message.feedback : localFeedback;
-
-  const handleCopyResponse = useCallback(() => {
-    const textToCopy = displayContent || message.content;
-    if (!textToCopy) return;
-    navigator.clipboard
-      .writeText(textToCopy)
-      .then(() => {
-        setCopiedResponse(true);
-        setTimeout(() => setCopiedResponse(false), 2000);
-      })
-      .catch(() => { });
-  }, [displayContent, message.content]);
-
-  const handleFeedback = useCallback(
-    (next: "like" | "dislike") => {
-      const resolved = activeFeedback === next ? null : next;
-      setLocalFeedback(resolved);
-      onFeedback?.(message.id, resolved);
-    },
-    [activeFeedback, message.id, onFeedback],
-  );
-
-  /**
-   * Show trace fragments during streaming (for all modes) or whenever
-   * normalized trace steps / streamEnd exist on the message.
-   */
-  const showProgress =
-    !isUser &&
-    !message.traceSuperseded &&
-    (hasTraceSteps || Boolean(message.streamEnd) || !!isStreaming);
-
-  /** Whether this is an auto-heal message generated by the error listener */
   const isAutoHeal = isUser && message.content.startsWith(AUTO_HEAL_PREFIX);
 
-  // Render auto-heal message as system-style cards instead of user bubbles
+  const parts = useMemo(() => {
+    if (isUser || message.role === "system") return [];
+    return adaptChatMessageToParts(message, { isStreaming });
+  }, [isUser, message, isStreaming]);
+
+  const blocks = useMemo(() => {
+    if (isUser || message.role === "system") return [];
+    return groupPartsToBlocks(parts, isStreaming);
+  }, [isUser, message.role, parts, isStreaming]);
+
+  const copyText = useMemo(() => {
+    if (isUser || message.role === "system") return "";
+    return extractPlainTextForCopy(parts);
+  }, [isUser, message.role, parts]);
+
   if (isAutoHeal) {
-    const attempt = extractAttemptNumber(message.content);
+    const attemptMatch = message.content.match(/attempt\s+(\d)/i);
+    const attempt = attemptMatch ? attemptMatch[1] : "1";
     const healDone = !isAutoHealingProgress;
+
     return (
-      <div className="group flex gap-2.5 animate-fade-in">
+      <div className="group flex w-full items-start gap-2.5 animate-fade-in">
         <div
           className={cn(
             "flex size-6 shrink-0 items-center justify-center rounded-md border",
@@ -490,7 +202,6 @@ export function MessageBubble({
     );
   }
 
-  // Render system message (e.g. "Restored to version X") as centered pills
   if (message.role === "system") {
     return (
       <div className="group flex w-full flex-col items-center gap-1 animate-fade-in py-1">
@@ -505,16 +216,15 @@ export function MessageBubble({
     );
   }
 
-  // Render User Message
   if (isUser) {
     return (
       <div className="group flex w-full flex-col items-end gap-1.5 animate-fade-in">
-        {/* Attached image thumbnails */}
         {message.images && message.images.length > 0 && (
           <div className="flex flex-wrap justify-end gap-1.5 max-w-[88%] sm:max-w-[78%]">
             {message.images.map((img, index) => (
               <button
                 key={index}
+                type="button"
                 onClick={() => setSelectedImage(img)}
                 className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-border/60 bg-background cursor-pointer transition-opacity hover:opacity-80"
               >
@@ -531,10 +241,9 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* User Prompt Bubble */}
         <div className="max-w-[88%] sm:max-w-[80%] rounded-2xl rounded-tr-xs bg-secondary/80 border border-border/60 px-3.5 py-2 text-sm text-foreground shadow-xs">
           <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-6 font-normal">
-            {displayContent}
+            {message.content}
           </p>
         </div>
 
@@ -542,7 +251,6 @@ export function MessageBubble({
           {formatTime(message.timestamp)}
         </span>
 
-        {/* Image lightbox */}
         {selectedImage && (
           <Dialog
             open={!!selectedImage}
@@ -558,18 +266,15 @@ export function MessageBubble({
               <div className="flex flex-col items-center gap-2">
                 <div className="relative max-h-[85vh] max-w-full">
                   <Image
-                    src={`data:${selectedImage.mediaType};base64,${selectedImage.base64}`}
-                    alt={selectedImage.name || "Full size image"}
                     width={1200}
-                    height={800}
+                    height={900}
+                    src={`data:${selectedImage.mediaType};base64,${selectedImage.base64}`}
+                    alt={selectedImage.name || "Attached image"}
                     className="max-h-[85vh] max-w-full rounded-lg object-contain"
-                    unoptimized
                   />
                 </div>
                 {selectedImage.name && (
-                  <span className="text-xs text-muted-foreground">
-                    {selectedImage.name}
-                  </span>
+                  <p className="text-xs text-white/80">{selectedImage.name}</p>
                 )}
               </div>
             </DialogContent>
@@ -579,116 +284,124 @@ export function MessageBubble({
     );
   }
 
-  // Render Assistant Message (no card background, no header/icons, compact typography;
-  // pre-tool explanation renders before Reading/Writing Files)
-  return (
-    <div className="group flex w-full max-w-full min-w-0 flex-col gap-1.5 py-1 animate-fade-in overflow-hidden">
-      {/* Explanation emitted before reading/writing files */}
-      {preToolExplanation && <MarkdownContent content={preToolExplanation} />}
+  const streamEnd = message.streamEnd;
+  const endMeta =
+    streamEnd && streamEnd.reason !== "completed"
+      ? getStreamEndReasonMeta(streamEnd.reason)
+      : null;
 
-      {/* Normalized Agent Trace (Thinking, Reading/Writing Files, Errors, Stopped, Confirmations, Retry) */}
-      {showProgress ? (
-        hasTraceSteps || message.streamEnd ? (
-          <div className="w-full max-w-full min-w-0">
-            <GenerationProgress
-              traceSteps={normalizedTraceSteps}
-              streamEnd={message.streamEnd}
-              traceSuperseded={message.traceSuperseded}
-              isStreaming={!!isStreaming}
+  return (
+    <Message
+      from="assistant"
+      aria-busy={isStreaming ? "true" : undefined}
+      aria-live={isStreaming ? "polite" : undefined}
+      data-message-id={message.id}
+      className="w-full min-w-0 max-w-full gap-2"
+    >
+      {blocks.length > 0 ? (
+        <div className="flex w-full min-w-0 flex-col gap-2">
+          {blocks.map((block) => (
+            <DisplayBlockRenderer
+              key={block.id}
+              block={block}
               files={files}
               onOpenFile={onOpenFile}
-              onRetry={onRetry}
-              onUpgradePlan={onUpgradePlan}
-              onSummarizeAndContinue={onSummarizeAndContinue}
+              onBlockRender={onBlockRender}
             />
-          </div>
-        ) : (
-          isStreaming && (
-            <Reasoning status="running" title="Thinking…" className="my-0.5" />
-          )
-        )
-      ) : hasReasoning ? (
-        <Reasoning
-          title="Thought"
-          description={
-            message.reasoningDuration ? `${message.reasoningDuration}s` : undefined
-          }
-          className="my-0.5"
-        >
-          {reasoningText}
-        </Reasoning>
+          ))}
+        </div>
+      ) : isStreaming ? (
+        <ThoughtBlock
+          block={{
+            kind: "thought",
+            id: `${message.id}-pending-thought`,
+            text: "",
+            durationSec: message.reasoningDuration,
+            state: "streaming",
+            isLive: true,
+          }}
+        />
       ) : null}
 
-      {/* Post-tool Summary / Standard Markdown Content */}
-      {postToolSummary && <MarkdownContent content={postToolSummary} />}
-
-      {/* Plan Execution Action */}
-      {message.mode === "plan" && !isStreaming && onExecutePlan && displayContent && (
-        <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
-          <span className="truncate font-medium text-foreground/80">Plan ready to build</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onExecutePlan(message.content)}
-            className="h-7 px-3 text-xs font-medium shrink-0 cursor-pointer"
-          >
-            Build This Plan
-          </Button>
-        </div>
-      )}
-
-      {/* End-of-response Actions: Copy, Like, Dislike, Relative Time */}
-      {!isStreaming && (
-        <div className="mt-1 flex items-center gap-1.5 text-muted-foreground/70">
-          <button
-            type="button"
-            onClick={handleCopyResponse}
-            className="inline-flex size-6 items-center justify-center rounded-md hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
-            aria-label={copiedResponse ? "Copied response" : "Copy response"}
-            title={copiedResponse ? "Copied" : "Copy"}
-          >
-            {copiedResponse ? (
-              <Check className="size-3.5 text-emerald-500" />
-            ) : (
-              <Copy className="size-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleFeedback("like")}
-            className={cn(
-              "inline-flex size-6 items-center justify-center rounded-md hover:bg-muted/60 transition-colors cursor-pointer",
-              activeFeedback === "like"
-                ? "text-emerald-500 bg-emerald-500/10"
-                : "hover:text-foreground",
-            )}
-            aria-label="Like response"
-            aria-pressed={activeFeedback === "like"}
-            title="Helpful"
-          >
-            <ThumbsUp className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => handleFeedback("dislike")}
-            className={cn(
-              "inline-flex size-6 items-center justify-center rounded-md hover:bg-muted/60 transition-colors cursor-pointer",
-              activeFeedback === "dislike"
-                ? "text-rose-500 bg-rose-500/10"
-                : "hover:text-foreground",
-            )}
-            aria-label="Dislike response"
-            aria-pressed={activeFeedback === "dislike"}
-            title="Not helpful"
-          >
-            <ThumbsDown className="size-3.5" />
-          </button>
-          <span className="ml-1 text-[11px] text-muted-foreground/60 tabular-nums select-none">
-            {formatRelativeTime(message.timestamp)}
+      {!isStreaming && endMeta && streamEnd && streamEnd.reason !== "user_stopped" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+          <span>
+            <strong className="font-medium text-foreground">{endMeta.label}</strong>
+            {streamEnd.message
+              ? ` — ${streamEnd.message}`
+              : endMeta.confirmationDescription
+                ? ` — ${endMeta.confirmationDescription}`
+                : null}
           </span>
+          <div className="flex items-center gap-1.5">
+            {streamEnd.reason === "budget_exhausted" && onUpgradePlan ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onUpgradePlan}
+                className="h-7 px-2.5 text-xs cursor-pointer"
+              >
+                {endMeta.confirmationCtaLabel ?? "Upgrade"}
+              </Button>
+            ) : null}
+            {(streamEnd.reason === "context_length_exceeded" ||
+              streamEnd.reason === "max_output_tokens") &&
+            onSummarizeAndContinue ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onSummarizeAndContinue}
+                className="h-7 px-2.5 text-xs cursor-pointer"
+              >
+                Summarize &amp; continue
+              </Button>
+            ) : null}
+            {streamEnd.retryable && onRetry ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onRetry}
+                className="h-7 px-2.5 text-xs cursor-pointer"
+              >
+                Retry
+              </Button>
+            ) : null}
+          </div>
         </div>
       )}
-    </div>
+
+      {message.mode === "plan" &&
+        !isStreaming &&
+        onExecutePlan &&
+        message.content.trim().length > 0 && (
+          <div className="mt-1 flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+            <span className="truncate font-medium text-foreground/80">
+              Plan ready to build
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onExecutePlan(message.content)}
+              className="h-7 px-3 text-xs font-medium shrink-0 cursor-pointer"
+            >
+              Build This Plan
+            </Button>
+          </div>
+        )}
+
+      {!isStreaming && (
+        <ResponseFooter
+          messageId={message.id}
+          copyText={copyText}
+          completedTimestamp={message.completedAt ?? message.timestamp}
+          feedback={message.feedback ?? null}
+          onFeedback={onFeedback}
+        />
+      )}
+    </Message>
   );
-}
+});

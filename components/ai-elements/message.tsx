@@ -131,6 +131,127 @@ export interface MessageResponseProps
   children?: React.ReactNode;
 }
 
+const STREAMDOWN_COMPONENTS: React.ComponentProps<typeof Streamdown>["components"] = {
+  h1: ({ className, children, ...props }) => (
+    <h1
+      className={cn(
+        "mt-4 mb-2 first:mt-0 text-base font-semibold tracking-tight text-foreground",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </h1>
+  ),
+  h2: ({ className, children, ...props }) => (
+    <h2
+      className={cn(
+        "mt-3.5 mb-1.5 first:mt-0 text-[15px] font-semibold tracking-tight text-foreground",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </h2>
+  ),
+  h3: ({ className, children, ...props }) => (
+    <h3
+      className={cn(
+        "mt-3 mb-1 first:mt-0 text-sm font-semibold text-foreground",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </h3>
+  ),
+  h4: ({ className, children, ...props }) => (
+    <h4
+      className={cn(
+        "mt-2.5 mb-1 first:mt-0 text-sm font-medium text-foreground",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </h4>
+  ),
+  h5: ({ className, children, ...props }) => (
+    <h5
+      className={cn(
+        "mt-2.5 mb-1 first:mt-0 text-sm font-medium text-foreground",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </h5>
+  ),
+  h6: ({ className, children, ...props }) => (
+    <h6
+      className={cn(
+        "mt-2.5 mb-1 first:mt-0 text-sm font-medium text-foreground",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </h6>
+  ),
+  ul: ({ className, children, ...props }) => (
+    <ul
+      className={cn(
+        "my-2 pl-5 list-disc list-outside whitespace-normal space-y-1 text-sm leading-6 text-foreground/95 [&_ul]:my-1 [&_ol]:my-1",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </ul>
+  ),
+  ol: ({ className, children, ...props }) => (
+    <ol
+      className={cn(
+        "my-2 pl-5 list-decimal list-outside whitespace-normal space-y-1 text-sm leading-6 text-foreground/95 [&_ul]:my-1 [&_ol]:my-1",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </ol>
+  ),
+  li: ({ className, children, ...props }) => (
+    <li
+      className={cn(
+        "leading-6 text-sm [&>p]:mb-1 [&>p:last-child]:mb-0",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </li>
+  ),
+  blockquote: ({ className, children, ...props }) => (
+    <blockquote
+      className={cn(
+        "my-2.5 border-l-2 border-border pl-3 text-sm text-muted-foreground",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </blockquote>
+  ),
+  hr: ({ className, ...props }) => (
+    <hr className={cn("my-3 border-border/60", className)} {...props} />
+  ),
+  strong: ({ className, children, ...props }) => (
+    <strong className={cn("font-semibold text-foreground", className)} {...props}>
+      {children}
+    </strong>
+  ),
+};
+
 export function MessageResponse({
   className,
   children,
@@ -138,11 +259,19 @@ export function MessageResponse({
 }: MessageResponseProps) {
   return (
     <div
-      className={cn("prose dark:prose-invert max-w-none text-sm leading-relaxed", className)}
+      className={cn(
+        "w-full min-w-0 max-w-none text-sm leading-6 text-foreground/95 [&_p]:mb-2.5 [&_p:last-child]:mb-0 [&_p]:text-sm [&_p]:leading-6 [&_li>p]:mb-1",
+        className
+      )}
       {...props}
     >
       {typeof children === "string" ? (
-        <Streamdown>{children}</Streamdown>
+        <Streamdown
+          className="space-y-0 whitespace-normal [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+          components={STREAMDOWN_COMPONENTS}
+        >
+          {children}
+        </Streamdown>
       ) : (
         children
       )}

@@ -6,7 +6,6 @@ import {
   CodeEditorPanel,
   type EditorTargetRange,
 } from "@/components/editor/code-editor-panel";
-import { isNewMessageUiEnabled } from "@/lib/feature-flags";
 import {
   applyAgentEvent,
   createInitialAgentStreamState,
@@ -240,13 +239,12 @@ export function MessageUiDevHarness({
     };
   });
   const [isStreaming, setIsStreaming] = useState(false);
-  const flagEnabled = isNewMessageUiEnabled();
   const nonceRef = useRef(1);
   const timersRef = useRef<number[]>([]);
 
   useEffect(() => {
-    document.title = `Message UI Dev (${flagEnabled ? "FLAG ON" : "FLAG OFF"})`;
-  }, [flagEnabled]);
+    document.title = "Message UI Dev";
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {
@@ -423,7 +421,7 @@ export function MessageUiDevHarness({
             data-testid="flag-badge"
             className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-[11px]"
           >
-            NEXT_PUBLIC_NEW_MESSAGE_UI={flagEnabled ? "true" : "false"}
+            NEW_MESSAGE_UI
           </span>
         </div>
       </header>

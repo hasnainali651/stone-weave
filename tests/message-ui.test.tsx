@@ -2,8 +2,9 @@ import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { MessageResponse } from "@/components/ai-elements/message";
 import { FileActivityGroup } from "@/components/editor/file-activity-group";
-import { MessageBubbleV2 } from "@/components/editor/message-bubble-v2";
+import { MessageBubble } from "@/components/editor/message-bubble";
 import { ResponseFooter } from "@/components/editor/response-footer";
 import { ThoughtBlock } from "@/components/editor/thought-block";
 import { applyAgentEvent, createInitialAgentStreamState } from "@/lib/chat-stream";
@@ -285,7 +286,7 @@ describe("MessageBubbleV2 read-write-read-write sequence and footer", () => {
 
     const { container, rerender } = render(
       withTooltip(
-        <MessageBubbleV2
+        <MessageBubble
           message={msg}
           isStreaming={true}
           files={{
@@ -302,7 +303,7 @@ describe("MessageBubbleV2 read-write-read-write sequence and footer", () => {
 
     rerender(
       withTooltip(
-        <MessageBubbleV2
+        <MessageBubble
           message={msg}
           isStreaming={false}
           files={{
@@ -338,6 +339,55 @@ describe("MessageBubbleV2 read-write-read-write sequence and footer", () => {
 
     expect(screen.getByRole("button", { name: "Copy response" })).toBeInTheDocument();
     expect(screen.getByText("10min ago")).toBeInTheDocument();
+  });
+});
+
+describe("MessageResponse markdown typography", () => {
+  it("renders headings, paragraphs, and lists with compact chat proportions instead of oversized headings or inside markers", () => {
+    const markdown = [
+      "# Main Heading",
+      "",
+      "## Summary",
+      "",
+      "First conclusion paragraph.",
+      "",
+      "- Bullet one",
+      "- Bullet two",
+      "",
+      "1. Step one",
+      "2. Step two",
+      "",
+      "### Details",
+      "",
+      "Second paragraph.",
+    ].join("\n");
+
+    const { container } = render(<MessageResponse>{markdown}</MessageResponse>);
+
+    const h1 = container.querySelector("h1");
+    const h2 = container.querySelector("h2");
+    const h3 = container.querySelector("h3");
+    const ul = container.querySelector("ul");
+    const ol = container.querySelector("ol");
+
+    expect(h1).toHaveClass("text-base");
+    expect(h1).not.toHaveClass("text-3xl");
+
+    expect(h2).toHaveClass("text-[15px]");
+    expect(h2).not.toHaveClass("text-2xl");
+
+    expect(h3).toHaveClass("text-sm");
+    expect(h3).not.toHaveClass("text-xl");
+
+    expect(ul).toHaveClass("list-disc", "list-outside", "pl-5");
+    expect(ul).not.toHaveClass("list-inside");
+
+    expect(ol).toHaveClass("list-decimal", "list-outside", "pl-5");
+    expect(ol).not.toHaveClass("list-inside");
+
+    expect(screen.getByText("First conclusion paragraph.")).toBeInTheDocument();
+    expect(screen.getByText("Bullet one")).toBeInTheDocument();
+    expect(screen.getByText("Step one")).toBeInTheDocument();
   });
 });
 
@@ -399,5 +449,54 @@ describe("ResponseFooter", () => {
     expect(onFeedback).toHaveBeenLastCalledWith("m-foot", "dislike");
 
     expect(screen.getByText("10min ago")).toBeInTheDocument();
+  });
+});
+
+describe("MessageResponse markdown typography", () => {
+  it("renders headings, paragraphs, and lists with compact chat proportions instead of oversized headings or inside markers", () => {
+    const markdown = [
+      "# Main Heading",
+      "",
+      "## Summary",
+      "",
+      "First conclusion paragraph.",
+      "",
+      "- Bullet one",
+      "- Bullet two",
+      "",
+      "1. Step one",
+      "2. Step two",
+      "",
+      "### Details",
+      "",
+      "Second paragraph.",
+    ].join("\n");
+
+    const { container } = render(<MessageResponse>{markdown}</MessageResponse>);
+
+    const h1 = container.querySelector("h1");
+    const h2 = container.querySelector("h2");
+    const h3 = container.querySelector("h3");
+    const ul = container.querySelector("ul");
+    const ol = container.querySelector("ol");
+
+    expect(h1).toHaveClass("text-base");
+    expect(h1).not.toHaveClass("text-3xl");
+
+    expect(h2).toHaveClass("text-[15px]");
+    expect(h2).not.toHaveClass("text-2xl");
+
+    expect(h3).toHaveClass("text-sm");
+    expect(h3).not.toHaveClass("text-xl");
+
+    expect(ul).toHaveClass("list-disc", "list-outside", "pl-5");
+    expect(ul).not.toHaveClass("list-inside");
+
+    expect(ol).toHaveClass("list-decimal", "list-outside", "pl-5");
+    expect(ol).not.toHaveClass("list-inside");
+
+    expect(screen.getByText("First conclusion paragraph.")).toBeInTheDocument();
+    expect(screen.getByText("Bullet one")).toBeInTheDocument();
+    expect(screen.getByText("Step one")).toBeInTheDocument();
   });
 });
