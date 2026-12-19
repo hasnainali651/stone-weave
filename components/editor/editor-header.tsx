@@ -43,6 +43,7 @@ import {
 import {
   selectBudgetPlan,
 } from "@/lib/store/slices/budgetSlice";
+import { canExportZip, type PlanId } from "@/lib/plans";
 
 export interface EditorHeaderProps {
   projectName?: string;
@@ -52,7 +53,7 @@ export interface EditorHeaderProps {
   mobilePanel?: "chat" | "content";
   onMobilePanelChange?: (panel: "chat" | "content") => void;
   projectId?: string;
-  userPlan?: "free" | "pro" | "enterprise";
+  userPlan?: PlanId;
   currentVersion?: number;
   viewingVersion?: number | null;
   onBackToCurrent?: () => void;
@@ -152,8 +153,10 @@ export const EditorHeader = ({
     }
   }, [files, projectName, projectId]);
 
+  const exportAllowed = canExportZip(userPlan);
+
   const handleExport = useCallback(async () => {
-    if (userPlan !== "pro" && userPlan !== "enterprise") {
+    if (!exportAllowed) {
       setShowUpgradeModal(true);
       return;
     }
@@ -200,7 +203,7 @@ export const EditorHeader = ({
     } finally {
       setIsExporting(false);
     }
-  }, [files, projectName, userPlan]);
+  }, [files, projectName, exportAllowed]);
   return (
     <header className="flex h-12 shrink-0 items-center border-b border-border bg-background px-1.5 sm:px-3">
       <div className="flex items-center gap-1.5 sm:gap-2">
@@ -352,14 +355,14 @@ export const EditorHeader = ({
           onClick={handleExport}
           disabled={isExporting}
           title={
-            userPlan === "pro" || userPlan === "enterprise"
+            exportAllowed
               ? "Download project as ZIP"
-              : "Upgrade to Pro to export source code"
+              : "Upgrade your plan to export source code"
           }
         >
           {isExporting ? (
             <Loader2 className="size-3.5 animate-spin" />
-          ) : userPlan !== "pro" && userPlan !== "enterprise" ? (
+          ) : !exportAllowed ? (
             <Lock className="size-3.5 text-muted-foreground" />
           ) : (
             <Download className="size-3.5" />

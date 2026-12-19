@@ -11,7 +11,7 @@ import {
 } from "@/lib/chat-stream";
 import type { AgentEvent, PausedTaskInfo, StreamEndReason } from "@/types/agent-events";
 import { getStreamEndReasonMeta } from "@/lib/agent-stream-reasons";
-import { DEFAULT_MODEL_ID } from "@/lib/models";
+import { DEFAULT_MODEL_ID, getModelById } from "@/lib/models";
 import { cn } from "@/lib/utils";
 import { ChatMessage, ChatMode, ImageAttachment } from "@/types/chat";
 import { Project, ProjectFile } from "@/types/project";
@@ -509,8 +509,16 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
         }
 
         // Sync core editor state to Redux
+        const resolvedModelId =
+          getModelById(projectData.model || DEFAULT_MODEL_ID)?.id ??
+          DEFAULT_MODEL_ID;
         dispatch(setActiveProjectId(projectId));
-        dispatch(setSelectedModelId(projectData.model || DEFAULT_MODEL_ID));
+        dispatch(setSelectedModelId(resolvedModelId));
+        if (projectData.readOnly) {
+          toast.info(
+            "This project is read-only because your plan's active project limit was exceeded. Upgrade or delete an older project to edit.",
+          );
+        }
         dispatch(setReduxViewingVersion(null));
         dispatch(setReduxDiffState(null));
 

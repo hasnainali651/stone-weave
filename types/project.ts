@@ -28,6 +28,7 @@ export interface Project {
   currentVersion: number;
   createdAt: string;
   updatedAt: string;
+  readOnly?: boolean;
 }
 
 /**

@@ -33,6 +33,7 @@ import {
   selectIsBudgetExhausted,
   selectBudgetPlan,
 } from "@/lib/store/slices/budgetSlice";
+import type { PlanId } from "@/lib/plans";
 
 /** Prefix used by the auto-heal system to mark machine-generated error messages */
 const AUTO_HEAL_PREFIX = "The app has a build/runtime error";
@@ -47,7 +48,7 @@ export interface ChatPanelProps {
   onSummarizeAndContinue?: (messageId: string) => void;
   selectedModelId?: string;
   onModelChange?: (modelId: string) => void;
-  userPlan?: "free" | "pro" | "enterprise";
+  userPlan?: PlanId;
   isBudgetExhausted?: boolean;
   isRateLimited?: boolean;
   mode?: ChatMode;

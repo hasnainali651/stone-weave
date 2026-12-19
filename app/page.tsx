@@ -1,11 +1,5 @@
 import type { Metadata } from "next";
-import { Navbar } from "@/components/landing/navbar";
-import { Hero } from "@/components/landing/hero";
-import { Features } from "@/components/landing/features";
-import { ProductFlow } from "@/components/landing/product-flow";
-import { Comparison } from "@/components/landing/comparison";
-import { CTA } from "@/components/landing/cta";
-import { Footer } from "@/components/landing/footer";
+import { LandingPage } from "@/components/stoneweave";
 
 export const metadata: Metadata = {
   title: "StoneWeave | Prompt to App in Seconds - AI Web Application Builder",
@@ -36,17 +30,5 @@ export const metadata: Metadata = {
 };
 
 export default function Home() {
-  return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col selection:bg-foreground selection:text-background">
-      <Navbar />
-      <main className="flex-1">
-        <Hero />
-        <Features />
-        <ProductFlow />
-        <Comparison />
-        <CTA />
-      </main>
-      <Footer />
-    </div>
-  );
+  return <LandingPage />;
 }

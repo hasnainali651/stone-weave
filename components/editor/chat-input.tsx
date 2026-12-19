@@ -20,6 +20,7 @@ import {
   selectIsBudgetExhausted,
   selectBudgetPlan,
 } from "@/lib/store/slices/budgetSlice";
+import { normalizePlanId, type PlanId } from "@/lib/plans";
 
 const MAX_IMAGES = 5;
 /** Maximum image file size in bytes (4MB) */
@@ -36,7 +37,7 @@ export interface ChatInputProps {
   isBudgetExhausted?: boolean;
   selectedModelId?: string;
   onModelChange?: (modelId: string) => void;
-  userPlan?: "free" | "pro" | "enterprise";
+  userPlan?: PlanId;
   mode?: ChatMode;
   onModeChange?: (mode: ChatMode) => void;
 }
@@ -385,7 +386,7 @@ export function ChatInput({
               <ModelSelector
                 selectedModelId={selectedModelId}
                 onModelChange={handleModelChange}
-                userPlan={(userPlan as "free" | "pro" | "enterprise") || "free"}
+                userPlan={normalizePlanId(userPlan)}
                 disabled={isStreaming}
               />
             </div>

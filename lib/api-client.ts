@@ -1,5 +1,6 @@
 import { ChatMessage } from "@/types/chat";
 import { Project, ProjectFile, VersionMeta } from "@/types/project";
+import type { PaidPlanId, PlanId } from "@/lib/plans";
 
 export function getWorkerUrl(): string {
   if (process.env.NEXT_PUBLIC_WORKER_URL) {
@@ -195,32 +196,56 @@ export function createApiClient(getToken: GetTokenFunction) {
     budget: {
       get: () =>
         authenticatedFetch<{
-          plan: "free" | "pro" | "enterprise";
+          plan: PlanId;
           balanceUsd: number;
+          balanceMicroUsd?: number;
           monthlyBudgetUsd: number;
           percentRemaining: number;
           periodStart: string;
           periodEnd: string;
           planExpiresAt: string | null;
+          pendingPlan?: PlanId | null;
+          limits?: {
+            maxProjects: number;
+            allowedModelTiers: ("normal" | "premium")[];
+            allowedModes: ("ask" | "plan" | "agent")[];
+            allowZipExport: boolean;
+          };
         }>(getToken, "/api/budget"),
     },
     billing: {
-      changePlan: (data: {
-        action?: "upgrade" | "downgrade";
-        plan?: "free" | "pro" | "enterprise";
-      }) =>
+      paddleConfig: () =>
         authenticatedFetch<{
-          success: boolean;
-          budget: {
-            plan: "free" | "pro" | "enterprise";
-            balanceUsd: number;
-            monthlyBudgetUsd: number;
-            periodEnd: string;
-          };
-        }>(getToken, "/api/billing/plan-change", {
-          method: "POST",
-          body: JSON.stringify(data),
-        }),
+          enabled: boolean;
+          environment: "sandbox" | "live";
+          currentPlan: PlanId;
+          clientToken: string | null;
+          customerId: string | null;
+          hasPaddleSubscription: boolean;
+          subscriptionStatus?: string | null;
+          currentPeriodEnd?: string | null;
+          scheduledChangeAction?: string | null;
+          scheduledChangeAt?: string | null;
+        }>(getToken, "/api/billing/paddle/config"),
+      paddleCheckout: (data: {
+        plan: PaidPlanId;
+        billingCycle: "month" | "year";
+        requestId: string;
+      }) =>
+        authenticatedFetch<{ transactionId: string }>(
+          getToken,
+          "/api/billing/paddle/checkout",
+          {
+            method: "POST",
+            body: JSON.stringify(data),
+          },
+        ),
+      paddlePortal: () =>
+        authenticatedFetch<{ url: string }>(
+          getToken,
+          "/api/billing/paddle/portal",
+          { method: "POST" },
+        ),
     },
     versions: {
       list: (projectId: string) =>

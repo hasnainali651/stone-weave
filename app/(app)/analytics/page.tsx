@@ -7,6 +7,8 @@ import React, { useEffect, useState, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createApiClient } from "@/lib/api-client";
 import { Project, VersionMeta } from "@/types/project";
+import { getPlanLabel, type PlanId } from "@/lib/plans";
+import { getModelById } from "@/lib/models";
 import { ChatMessage } from "@/types/chat";
 import { 
   Zap, 
@@ -51,7 +53,7 @@ interface ProjectDisplayItem {
 interface CreditsInfo {
   remaining: number;
   total: number;
-  plan: "free" | "pro" | "enterprise";
+  plan: PlanId;
   periodEnd: string;
   periodStart: string;
 }
@@ -206,15 +208,12 @@ const AnalyticsPage = () => {
 
   // Real Metric Computations - Absolutely zero fake placeholder data
   const metrics = useMemo(() => {
-    const planName = credits?.plan === "pro" 
-      ? "Pro Plan" 
-      : credits?.plan === "enterprise" 
-      ? "Enterprise Plan" 
-      : "Free Plan";
-    const planStatus = credits?.plan === "free" ? "Free Tier" : "Pro Active";
+    const planName = getPlanLabel(credits?.plan ?? "free");
+    const planStatus =
+      !credits || credits.plan === "free" ? "Free Tier" : `${planName} Active`;
 
-    const totalCredits = credits?.total && credits.total > 0 ? credits.total : 10000;
-    const remainingCredits = typeof credits?.remaining === "number" ? credits.remaining : 10000;
+    const totalCredits = credits?.total && credits.total > 0 ? credits.total : 1;
+    const remainingCredits = typeof credits?.remaining === "number" ? credits.remaining : 1;
     const usedCredits = Math.max(0, totalCredits - remainingCredits);
     const usedPercentage = Math.min(100, Math.max(0, Math.round((usedCredits / totalCredits) * 100)));
     const resetInfo = getDaysUntil(credits?.periodEnd);
@@ -261,11 +260,17 @@ const AnalyticsPage = () => {
         if (isAi) {
           totalAiGenerations++;
           projectAiCount++;
-          const rawModel = v.model || proj.model || "DeepSeek V3";
-          const cleanModel = 
-            rawModel.toLowerCase().includes("claude") ? "Claude Sonnet 4.5" :
-            rawModel.toLowerCase().includes("gemini") ? "Gemini 3.8 Flash" :
-            rawModel.toLowerCase().includes("gpt") ? "GPT-4o" : "DeepSeek V3";
+          const rawModel = v.model || proj.model || "gemini-3-8-flash";
+          const matchedModel = getModelById(rawModel);
+          const cleanModel =
+            matchedModel?.name ??
+            (rawModel.toLowerCase().includes("claude")
+              ? "Claude Sonnet 5.5"
+              : rawModel.toLowerCase().includes("gemini")
+                ? "Gemini 3.8 Flash"
+                : rawModel.toLowerCase().includes("gpt")
+                  ? "GPT-4o"
+                  : "DeepSeek Flash");
           modelTally[cleanModel] = (modelTally[cleanModel] || 0) + 1;
         }
 
@@ -302,7 +307,9 @@ const AnalyticsPage = () => {
       if (projectAiCount === 0) {
         projectAiCount = displayVerCount;
         totalAiGenerations += displayVerCount;
-        const fallbackModel = proj.model?.toLowerCase().includes("claude") ? "Claude Sonnet 4.5" : "DeepSeek V3";
+        const fallbackModel =
+          getModelById(proj.model || "gemini-3-8-flash")?.name ??
+          "Gemini 3.8 Flash";
         modelTally[fallbackModel] = (modelTally[fallbackModel] || 0) + displayVerCount;
       }
 
@@ -598,7 +605,7 @@ const AnalyticsPage = () => {
               <div className="w-6 h-6 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center">
                 <CreditCard className="w-3.5 h-3.5" />
               </div>
-              <h2 className="text-sm font-semibold text-foreground">Credits &amp; Quota</h2>
+              <h2 className="text-sm font-semibold text-foreground">AI Budget &amp; Quota</h2>
             </div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
               <Crown className="w-3 h-3" />
@@ -614,13 +621,13 @@ const AnalyticsPage = () => {
                   Remaining Balance
                 </div>
                 <div className="text-3xl font-bold tracking-tight text-foreground mt-0.5">
-                  {metrics.remainingCredits.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">pts</span>
+                  ${metrics.remainingCredits.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">USD</span>
                 </div>
               </div>
               <div className="text-right">
                 <span className="text-xs font-medium text-foreground">{metrics.usedPercentage}% used</span>
                 <div className="text-[11px] text-muted-foreground">
-                  {metrics.usedCredits.toLocaleString()} / {metrics.totalCredits.toLocaleString()} total
+                  ${metrics.usedCredits.toFixed(2)} / ${metrics.totalCredits.toFixed(2)} total
                 </div>
               </div>
             </div>

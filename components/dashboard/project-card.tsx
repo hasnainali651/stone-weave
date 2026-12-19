@@ -168,7 +168,14 @@ export const ProjectCard = React.memo(function ProjectCard({
 
         <div className="flex items-center justify-between px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{project.name}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="truncate text-sm font-medium">{project.name}</p>
+              {project.readOnly && (
+                <span className="shrink-0 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-500">
+                  Read-only
+                </span>
+              )}
+            </div>
             <p className="text-xs text-muted-foreground">
               {getRelativeTime(project.updatedAt)}
             </p>
@@ -189,10 +196,12 @@ export const ProjectCard = React.memo(function ProjectCard({
               align="end"
               onClick={(event) => event.stopPropagation()}
             >
-              <DropdownMenuItem onClick={() => onRename(project.id)}>
-                <Pencil className="mr-2 size-4" />
-                Rename
-              </DropdownMenuItem>
+              {!project.readOnly && (
+                <DropdownMenuItem onClick={() => onRename(project.id)}>
+                  <Pencil className="mr-2 size-4" />
+                  Rename
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 variant="destructive"
                 onClick={() => onDelete(project.id)}

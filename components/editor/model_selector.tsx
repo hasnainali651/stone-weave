@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { getModelById, ModelInfo, MODELS } from "@/lib/models";
+import { canUseModelTier, type PlanId } from "@/lib/plans";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,7 +41,7 @@ export interface ModelSelectorProps {
   selectedModelId: string;
   onModelChange: (modelId: string) => void;
   disabled?: boolean;
-  userPlan: "free" | "pro" | "enterprise";
+  userPlan: PlanId;
 }
 
 /**
@@ -148,7 +149,7 @@ export function ModelSelector({
   const selectedModel = getModelById(selectedModelId);
   const displayName = selectedModel?.name ?? "Gemini 3.8 Flash";
 
-  const isPaidPlan = userPlan === "pro" || userPlan === "enterprise";
+  const isPaidPlan = userPlan !== "free";
 
   // Calculate remaining percentage directly from balanceUsd / monthlyBudgetUsd
   // so small deductions (e.g. Google Flash models) are not rounded back to 100%.
@@ -161,7 +162,7 @@ export function ModelSelector({
   const resetTime = formatResetTime(budgetPeriodEnd);
 
   function handleModelSelect(model: ModelInfo) {
-    const isLocked = model.tier === "premium" && !isPaidPlan;
+    const isLocked = !canUseModelTier(userPlan, model.tier);
     if (isLocked) return;
 
     onModelChange(model.id);
@@ -207,12 +208,9 @@ export function ModelSelector({
             {MODELS.map((model) => {
               const isSelected =
                 model.id === selectedModelId ||
-                (selectedModelId === "gemini-3-8-flash" &&
-                  model.id === "gemini-2-flash") ||
-                (selectedModelId === "claude-sonnet-4-6" &&
-                  model.id === "claude-sonnet-4-5");
+                selectedModel?.id === model.id;
 
-              const isLocked = model.tier === "premium" && !isPaidPlan;
+              const isLocked = !canUseModelTier(userPlan, model.tier);
 
               return (
                 <DropdownMenuItem
@@ -278,7 +276,7 @@ export function ModelSelector({
                     {isLocked && (
                       <span className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-500 border border-amber-500/20">
                         <Lock className="size-2.5" />
-                        Pro
+                        Paid
                       </span>
                     )}
 
@@ -350,7 +348,7 @@ export function ModelSelector({
           {!isPaidPlan && (
             <div className="mx-1 mt-1.5 rounded-xl bg-secondary/50 border border-border/50 p-2.5 text-left select-none">
               <p className="text-[11px] leading-relaxed text-muted-foreground font-normal">
-                You&apos;re on the Free plan. Upgrade to StoneWeave Pro for higher usage limits.
+                You&apos;re on the Free plan ($1/mo). Upgrade to unlock all models and higher monthly budgets.
               </p>
               <Link
                 href="/pricing"

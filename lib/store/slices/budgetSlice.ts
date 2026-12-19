@@ -5,16 +5,19 @@ import {
   PayloadAction,
 } from "@reduxjs/toolkit";
 import { createApiClient } from "@/lib/api-client";
+import { normalizePlanId, type PlanId } from "@/lib/plans";
 import { showFriendlyError } from "./uiErrorSlice";
 
 export interface BudgetData {
-  plan: "free" | "pro" | "enterprise";
+  plan: PlanId;
   balanceUsd: number;
+  balanceMicroUsd?: number;
   monthlyBudgetUsd: number;
   percentRemaining: number;
   periodStart: string;
   periodEnd: string;
   planExpiresAt: string | null;
+  pendingPlan?: PlanId | null;
 }
 
 export interface BudgetState {
@@ -106,7 +109,7 @@ export const selectBudgetData = createSelector(
 
 export const selectBudgetPlan = createSelector(
   [selectBudgetData],
-  (data) => data?.plan ?? "free",
+  (data): PlanId => normalizePlanId(data?.plan),
 );
 
 export const selectBudgetBalanceUsd = createSelector(

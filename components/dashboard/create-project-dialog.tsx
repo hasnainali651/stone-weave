@@ -19,6 +19,9 @@ import {
 } from "../ui/select";
 import { Button } from "../ui/button";
 import { MODELS, DEFAULT_MODEL_ID } from "@/lib/models";
+import { useAppSelector } from "@/lib/store/hooks";
+import { selectBudgetPlan } from "@/lib/store/slices/budgetSlice";
+import { canUseModelTier } from "@/lib/plans";
 
 export interface CreateProjectData {
   name: string;
@@ -37,6 +40,7 @@ export function CreateProjectDialog({
   onOpenChange,
   onSubmit,
 }: CreateProjectDialogProps) {
+  const userPlan = useAppSelector(selectBudgetPlan);
   const [name, setName] = useState("");
   const [model, setModel] = useState<string>(DEFAULT_MODEL_ID);
 
@@ -91,13 +95,22 @@ export function CreateProjectDialog({
                 <SelectValue placeholder="Select a model" />
               </SelectTrigger>
               <SelectContent>
-                {MODELS.map((aiModel) => (
-                  <SelectItem key={aiModel.id} value={aiModel.id}>
-                    {aiModel.id === DEFAULT_MODEL_ID
-                      ? `${aiModel.name} (default)`
-                      : aiModel.name}
-                  </SelectItem>
-                ))}
+                {MODELS.map((aiModel) => {
+                  const locked = !canUseModelTier(userPlan, aiModel.tier);
+                  return (
+                    <SelectItem
+                      key={aiModel.id}
+                      value={aiModel.id}
+                      disabled={locked}
+                    >
+                      {aiModel.id === DEFAULT_MODEL_ID
+                        ? `${aiModel.name} (default)`
+                        : locked
+                          ? `${aiModel.name} (Paid)`
+                          : aiModel.name}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
           </div>

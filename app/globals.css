@@ -423,15 +423,20 @@
  * standard scrollbar-color (Firefox). The !important ensures these
  * override any Tailwind layer or browser defaults.
  */
-* {
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent !important;
-  scrollbar-width: thin !important;
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: rgba(255, 255, 255, 0.15) transparent !important;
+    scrollbar-width: thin !important;
+  }
 }
 *::-webkit-scrollbar {
   width: 6px !important;
   height: 6px !important;
+  background: transparent !important;
 }
-*::-webkit-scrollbar-track {
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-track-piece,
+*::-webkit-scrollbar-corner {
   background: transparent !important;
 }
 *::-webkit-scrollbar-thumb {

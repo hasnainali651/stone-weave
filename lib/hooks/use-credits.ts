@@ -1,1 +1,0 @@
-// DELETED - credit hooks removed, budget handled via Redux slice

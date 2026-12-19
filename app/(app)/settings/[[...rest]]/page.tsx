@@ -3,81 +3,30 @@
 import React, { useEffect, useState } from "react";
 import { useAuth, UserProfile } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  CreditCard,
-  Zap,
-  Check,
-  Shield,
-  Layers,
-  Sparkles,
-  RefreshCw,
-  User,
-  ArrowRight,
-  ExternalLink,
-  AlertTriangle,
-  Server,
-} from "@/components/icons";
-import { createApiClient } from "@/lib/api-client";
-import { toast } from "sonner";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { PaddlePortalButton } from "@/components/billing/paddle-portal-button";
+import { createApiClient } from "@/lib/api-client";
+import { getPlanEntitlements, getPlanLabel, type PlanId } from "@/lib/plans";
 
-function daysUntil(dateString?: string): number {
-  if (!dateString) return 30;
-  const target = new Date(dateString);
-  const now = new Date();
-  const diffMs = target.getTime() - now.getTime();
-  return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+interface SettingsBillingState {
+  plan: PlanId;
+  balanceUsd: number;
+  monthlyBudgetUsd: number;
+  periodEnd: string;
+  pendingPlan: PlanId | null;
+  hasPaddleSubscription: boolean;
+  subscriptionStatus: string | null;
+  scheduledChangeAction: string | null;
+  scheduledChangeAt: string | null;
 }
-
-interface PlanInfo {
-  id: "free" | "pro" | "enterprise";
-  name: string;
-  credits: number;
-  projects: number;
-  description: string;
-}
-
-const PLAN_INFO_MAP: Record<"free" | "pro" | "enterprise", PlanInfo> = {
-  free: {
-    id: "free",
-    name: "Free Starter",
-    credits: 50,
-    projects: 3,
-    description: "Standard model access with 50 monthly credits and 3 active projects.",
-  },
-  pro: {
-    id: "pro",
-    name: "Pro Plan",
-    credits: 500,
-    projects: 12,
-    description: "Access to Claude 3.7 Sonnet & GPT-4o, 500 monthly credits, 12 projects, and ZIP exports.",
-  },
-  enterprise: {
-    id: "enterprise",
-    name: "Enterprise Plan",
-    credits: 1000,
-    projects: 24,
-    description: "1,000 monthly credits, 24 active projects, all AI models, and priority compute queue.",
-  },
-};
 
 const SettingsPage = () => {
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const router = useRouter();
+  const [billing, setBilling] = useState<SettingsBillingState | null>(null);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -90,6 +39,34 @@ const SettingsPage = () => {
     }
   }, [isLoaded, isSignedIn, router]);
 
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn) return;
+    let active = true;
+    const api = createApiClient(getToken);
+    Promise.all([api.budget.get(), api.billing.paddleConfig().catch(() => null)])
+      .then(([budget, paddleCfg]) => {
+        if (!active) return;
+        setBilling({
+          plan: budget.plan,
+          balanceUsd: budget.balanceUsd,
+          monthlyBudgetUsd: budget.monthlyBudgetUsd,
+          periodEnd: budget.periodEnd,
+          pendingPlan: budget.pendingPlan ?? null,
+          hasPaddleSubscription: Boolean(paddleCfg?.hasPaddleSubscription),
+          subscriptionStatus: paddleCfg?.subscriptionStatus ?? null,
+          scheduledChangeAction: paddleCfg?.scheduledChangeAction ?? null,
+          scheduledChangeAt: paddleCfg?.scheduledChangeAt ?? null,
+        });
+      })
+      .catch(() => {
+        // Keep page functional even if worker is momentarily unavailable
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isLoaded, isSignedIn, getToken]);
+
   if (!isLoaded || !isSignedIn) {
     return (
       <div className="flex min-h-screen items-center justify-center p-8">
@@ -98,8 +75,47 @@ const SettingsPage = () => {
     );
   }
 
+  const entitlements = billing ? getPlanEntitlements(billing.plan) : null;
+
   return (
     <div className="min-h-full bg-background p-4 sm:p-6 lg:p-8 max-fit mx-auto space-y-8 animate-fade-in">
+      <section className="w-full max-w-4xl rounded-xl border border-border bg-card p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-semibold">Billing and subscription</h2>
+              {billing && (
+                <Badge variant="outline">
+                  {getPlanLabel(billing.plan)}
+                </Badge>
+              )}
+              {billing?.subscriptionStatus === "past_due" && (
+                <Badge variant="destructive">Past due (7-day grace)</Badge>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {billing && entitlements
+                ? `$${billing.balanceUsd.toFixed(2)} / $${billing.monthlyBudgetUsd.toFixed(2)} AI budget remaining · Up to ${entitlements.maxProjects} active projects.`
+                : "Update your payment method, manage your subscription, or view invoices."}
+            </p>
+            {billing?.pendingPlan && (
+              <p className="text-xs text-amber-500">
+                Scheduled change to {getPlanLabel(billing.pendingPlan)} on{" "}
+                {new Date(billing.periodEnd).toLocaleDateString()}.
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {billing?.hasPaddleSubscription ? (
+              <PaddlePortalButton />
+            ) : (
+              <Button asChild>
+                <Link href="/pricing">Upgrade plan</Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
       <UserProfile
         path="/settings"
         appearance={{
