@@ -28,6 +28,7 @@ const BLOCKED_REDIRECT_PATH_PREFIXES = [
   "/sign-up",
   "/signin",
   "/signup",
+  "/sso-callback",
 ];
 
 function isAuthPathLoop(pathname: string): boolean {

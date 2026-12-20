@@ -16,22 +16,26 @@ export function KineticText({ text, as: Tag = "h2", className }: Props) {
   const lines = text.split("\n");
   return (
     <Tag className={className} aria-label={text.replace(/\n/g, " ")}>
-      {lines.map((line, li) => (
-        <span key={li}>
-          {line.split(" ").map((word, wi) => (
-            <span key={wi}>
-              <span className="sw-w" aria-hidden="true">
-                {[...word].map((ch, ci) => (
-                  <span key={ci} className="sw-c" style={{ ["--i" as string]: i++ }}>
-                    {ch}
-                  </span>
-                ))}
-              </span>{" "}
-            </span>
-          ))}
-          {li < lines.length - 1 && <br />}
-        </span>
-      ))}
+      {lines.map((line, li) => {
+        const words = line.split(" ");
+        return (
+          <span key={li}>
+            {words.map((word, wi) => (
+              <span key={wi}>
+                <span className="sw-w" aria-hidden="true">
+                  {[...word].map((ch, ci) => (
+                    <span key={ci} className="sw-c" style={{ ["--i" as string]: i++ }}>
+                      {ch}
+                    </span>
+                  ))}
+                </span>
+                {wi < words.length - 1 ? " " : null}
+              </span>
+            ))}
+            {li < lines.length - 1 && <br />}
+          </span>
+        );
+      })}
     </Tag>
   );
 }

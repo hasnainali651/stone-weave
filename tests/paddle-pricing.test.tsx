@@ -4,6 +4,7 @@ import {
   getPricingCountryCode,
   type Tier,
 } from "@/lib/paddle-pricing";
+import { getPlanUsageLimitLabel } from "@/lib/plans";
 
 const tiers: Pick<Tier, "priceId">[] = [
   { priceId: { month: "pri_starter_month", year: "pri_starter_year" } },
@@ -45,5 +46,11 @@ describe("Paddle pricing preview requests", () => {
         { priceId: "pri_advanced_month", quantity: 1 },
       ],
     });
+  });
+
+  it("compares each paid plan usage limit to its immediate lower plan", () => {
+    expect(getPlanUsageLimitLabel("starter")).toBe("6x Free limit");
+    expect(getPlanUsageLimitLabel("pro")).toBe("5x Starter limit");
+    expect(getPlanUsageLimitLabel("advanced")).toBe("3x Pro limit");
   });
 });

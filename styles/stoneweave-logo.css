@@ -1,0 +1,36 @@
+/*
+ * StoneWeave logo styles. Scoped to .swl so nothing leaks into the app.
+ * Tone: data-tone="dark" (default, for dark backgrounds), "light", or "auto" (follows the OS and a data-theme on <html>).
+ */
+@font-face{font-family:"Outfit Tag";font-weight:500;font-display:swap;src:url(data:font/woff2;base64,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) format("woff2")}
+
+.swl{--swl-b1:#d2d5db;--swl-b2:#8d9199;--swl-b3:#565a62;--swl-t1:#f3f3f4;--swl-t2:#a4a7ad;--swl-fg:#f3f3f4;--swl-mute:#a1a3a8;--swl-blue:#3d7efc;--swl-dim:#2a2b2e}
+.swl[data-tone="light"]{--swl-b1:#868a92;--swl-b2:#45484f;--swl-b3:#17181b;--swl-t1:#101113;--swl-t2:#4b4e55;--swl-fg:#101113;--swl-mute:#55575c;--swl-blue:#2e64ea;--swl-dim:#d3d4d8}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme="dark"]) .swl[data-tone="auto"]{--swl-b1:#868a92;--swl-b2:#45484f;--swl-b3:#17181b;--swl-t1:#101113;--swl-t2:#4b4e55;--swl-fg:#101113;--swl-mute:#55575c;--swl-blue:#2e64ea;--swl-dim:#d3d4d8}
+}
+:root[data-theme="light"] .swl[data-tone="auto"]{--swl-b1:#868a92;--swl-b2:#45484f;--swl-b3:#17181b;--swl-t1:#101113;--swl-t2:#4b4e55;--swl-fg:#101113;--swl-mute:#55575c;--swl-blue:#2e64ea;--swl-dim:#d3d4d8}
+
+.swl-logo,.swl-mark{display:block;width:auto;max-width:100%;overflow:visible}
+.swl-base{fill:var(--swl-fg)}
+.swl-blue{stroke:var(--swl-blue)}
+.swl-mono-fill{fill:currentColor}
+
+/* Animated lockup */
+.swl-anim{--swl-w:clamp(240px,80vw,660px);position:relative;overflow:hidden;display:grid;place-items:center;min-height:calc(var(--swl-w, 660px) * .42)}
+.swl-anim[data-replay="true"]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.swl-anim:focus-visible{outline:2px solid var(--swl-blue);outline-offset:6px}
+.swl-lock{display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--swl-w) * .05);width:var(--swl-w)}
+.swl-lock svg{display:block;width:100%;height:auto;overflow:visible}
+.swl-tag{overflow:hidden;padding:.3em 0;font:500 max(9px,calc(var(--swl-w) * .024))/1 "Outfit Tag",var(--font-geist-sans,system-ui,sans-serif);text-transform:uppercase;color:var(--swl-mute);letter-spacing:.3em}
+.swl-tag span{display:inline-block;white-space:nowrap}
+.swl-tag em{font-style:normal;color:var(--swl-blue)}
+
+/* Loader: a light follows the thread */
+.swl-loader{display:inline-block;line-height:0}
+.swl-loader svg{display:block;width:auto;overflow:visible}
+.swl-loader .swl-run path{animation:swl-run 1.9s cubic-bezier(.45,0,.35,1) infinite}
+@keyframes swl-run{from{stroke-dashoffset:var(--a)}to{stroke-dashoffset:var(--b)}}
+@media (prefers-reduced-motion:reduce){
+  .swl-loader .swl-run path{animation:none;stroke-dashoffset:var(--r)}
+}

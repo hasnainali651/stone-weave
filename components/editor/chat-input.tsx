@@ -101,10 +101,13 @@ export function ChatInput({
   }, []);
   useEffect(() => {
     const textarea = textareaRef.current;
-    if (textarea) {
-      textarea.style.height = "auto";
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
+    if (!textarea) return;
+    if (!value) {
+      textarea.style.height = "";
+      return;
     }
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 144)}px`;
   }, [value]);
 
   const processFile = useCallback(
@@ -265,13 +268,13 @@ export function ChatInput({
   const hasContent = value.trim().length > 0 || attachedImage.length > 0;
   return (
     <div
-      className="px-3 pb-3 pt-1 shrink-0 w-full"
+      className="px-2.5 pb-2.5 pt-1 shrink-0 w-full"
       onDrop={handleDrop}
       onDragOver={(e) => e.preventDefault()}
     >
       <div
         className={cn(
-          "flex flex-col rounded-2xl border border-border/60 bg-muted/20 transition-all duration-150 focus-within:border-primary/40 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/10 shadow-2xs",
+          "flex flex-col rounded-xl border border-border/60 bg-muted/20 transition-all duration-150 focus-within:border-primary/40 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/10 shadow-2xs",
         )}
       >
         {attachedImage.length > 0 && (
@@ -313,7 +316,7 @@ export function ChatInput({
         )}
 
         <div className="flex flex-col overflow-hidden">
-          <div className="flex items-start px-3.5 pt-2.5 pb-1">
+          <div className="flex items-start px-3 pt-2 pb-1">
             <input
               type="file"
               ref={fileInputRef}
@@ -352,14 +355,14 @@ export function ChatInput({
               disabled={isDisabled}
               rows={1}
               className={cn(
-                "flex-1 resize-none bg-transparent text-[13px] sm:text-sm leading-relaxed placeholder:text-muted-foreground/50 focus:outline-none scrollbar-none",
-                "min-h-[36px] max-h-48 py-1",
+                "flex-1 resize-none bg-transparent text-[13px] sm:text-sm leading-snug placeholder:text-muted-foreground/50 focus:outline-none scrollbar-none",
+                "min-h-[28px] max-h-36 py-0.5",
                 isDisabled && "opacity-50 cursor-not-allowed",
               )}
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 pb-2 pt-1 border-t border-border/20">
+          <div className="flex flex-wrap items-center justify-between gap-1 px-2 pb-1.5 pt-1 border-t border-border/20">
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               <Button
                 type="button"

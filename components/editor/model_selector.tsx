@@ -47,6 +47,13 @@ export interface ModelSelectorProps {
 /**
  * Circular progress ring matching the reference design.
  */
+function getUsageRingColor(percent: number): string {
+  if (percent >= 60) return "stroke-emerald-500";
+  if (percent >= 25) return "stroke-yellow-500";
+  if (percent > 0) return "stroke-orange-500";
+  return "stroke-muted-foreground/30";
+}
+
 function CircularProgress({
   percent,
   size = 18,
@@ -60,10 +67,7 @@ function CircularProgress({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (percent / 100) * circumference;
 
-  const color =
-    percent > 0
-      ? "stroke-amber-500"
-      : "stroke-muted-foreground/30";
+  const color = getUsageRingColor(percent);
 
   return (
     <svg width={size} height={size} className="transform -rotate-90 shrink-0">
@@ -125,12 +129,6 @@ function formatUsagePercent(percent: number): string {
   if (percent >= 10) return `${Number(percent.toFixed(1))}%`;
   if (percent >= 0.1) return `${Number(percent.toFixed(1))}%`;
   return "<0.1%";
-}
-
-function formatUsd(amount: number): string {
-  if (amount <= 0) return "$0.00";
-  if (amount >= 1) return `$${amount.toFixed(2)}`;
-  return `$${amount.toFixed(3)}`;
 }
 
 export function ModelSelector({
@@ -325,12 +323,10 @@ export function ModelSelector({
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex flex-col min-w-0">
                     <span className="text-[13px] font-medium text-foreground">
-                      Budget Usage
+                      Monthly Usage
                     </span>
                     <span className="text-[11px] text-muted-foreground mt-0.5">
-                      {hasBudget && budgetMonthlyUsd > 0
-                        ? `${formatUsd(budgetBalanceUsd)} / ${formatUsd(budgetMonthlyUsd)} · resets in ${resetTime}`
-                        : `resets in ${resetTime}`}
+                      {`resets in ${resetTime}`}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -348,7 +344,7 @@ export function ModelSelector({
           {!isPaidPlan && (
             <div className="mx-1 mt-1.5 rounded-xl bg-secondary/50 border border-border/50 p-2.5 text-left select-none">
               <p className="text-[11px] leading-relaxed text-muted-foreground font-normal">
-                You&apos;re on the Free plan ($1/mo). Upgrade to unlock all models and higher monthly budgets.
+                You&apos;re on the Free plan. Upgrade to unlock all models and higher usage limits.
               </p>
               <Link
                 href="/pricing"

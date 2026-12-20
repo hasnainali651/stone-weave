@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef } from "react";
-import { SignIn, SignUp } from "@clerk/nextjs";
-import { AuthErrorBoundary } from "./auth-error-boundary";
-import { sanitizeAndValidateRedirectUrl } from "@/lib/utils";
 import { useAuth } from "@clerk/nextjs";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { AuthErrorBoundary } from "./auth-error-boundary";
+import { CustomAuthForm } from "./auth/custom-auth-form";
+import { SsoCallbackView } from "./auth/sso-callback-view";
+import { sanitizeAndValidateRedirectUrl } from "@/lib/utils";
 
 type AuthPageType = "sign-in" | "sign-up";
 
@@ -18,7 +19,10 @@ function AuthPageContent({ type, rawRedirectUrl }: SafeAuthPageProps) {
   const initLoggedRef = useRef(false);
   const { userId, isLoaded: authLoaded } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+
+  const isSsoCallbackSubroute = Boolean(pathname?.endsWith("/sso-callback"));
 
   const redirectUrl = useMemo(() => {
     const urlParam = searchParams?.get("redirect_url");
@@ -27,36 +31,32 @@ function AuthPageContent({ type, rawRedirectUrl }: SafeAuthPageProps) {
   }, [rawRedirectUrl, searchParams]);
 
   useEffect(() => {
-    if (!authLoaded) return;
+    if (!authLoaded || isSsoCallbackSubroute) return;
     if (!userId) return;
     const target = redirectUrl ?? "/dashboard";
     console.warn(
       `[SafeAuthPage:${type}] Client-side guard intercepted signed-in user (userId=${userId.slice(0, 8)}…). Redirecting to ${target} to prevent Clerk "already authenticated" warning.`,
     );
     router.replace(target);
-  }, [userId, authLoaded, redirectUrl, router, type]);
+  }, [userId, authLoaded, redirectUrl, router, type, isSsoCallbackSubroute]);
 
   useEffect(() => {
     if (initLoggedRef.current) return;
     initLoggedRef.current = true;
-    console.log(`[SafeAuthPage:${type}] Initialized | raw=${rawRedirectUrl ?? 'none'} | resolved=${redirectUrl ?? 'default env var'} | authLoaded=${authLoaded} userId=${userId ? 'signed-in' : 'guest'}`);
+    console.log(
+      `[SafeAuthPage:${type}] Initialized | raw=${rawRedirectUrl ?? "none"} | resolved=${redirectUrl ?? "default env var"} | authLoaded=${authLoaded} userId=${userId ? "signed-in" : "guest"}`,
+    );
   }, [type, redirectUrl, rawRedirectUrl, authLoaded, userId]);
+
+  if (isSsoCallbackSubroute) {
+    return <SsoCallbackView />;
+  }
 
   if (authLoaded && userId) {
     return null;
   }
 
-  if (type === "sign-in") {
-    const signInProps = redirectUrl
-      ? { forceRedirectUrl: redirectUrl, signInFallbackRedirectUrl: "/dashboard" }
-      : { signInFallbackRedirectUrl: "/dashboard" };
-    return <SignIn {...signInProps} />;
-  }
-
-  const signUpProps = redirectUrl
-    ? { forceRedirectUrl: redirectUrl, signUpFallbackRedirectUrl: "/dashboard" }
-    : { signUpFallbackRedirectUrl: "/dashboard" };
-  return <SignUp {...signUpProps} />;
+  return <CustomAuthForm type={type} redirectUrl={redirectUrl} />;
 }
 
 export function SafeAuthPage({ type, rawRedirectUrl }: SafeAuthPageProps) {

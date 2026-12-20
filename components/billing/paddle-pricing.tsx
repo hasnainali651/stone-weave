@@ -275,7 +275,11 @@ export function PaddlePricing({
           <div role="status" aria-live="polite" className="sw-caption">
             <Skeleton className="h-4 w-48 rounded-none bg-white/10" />
           </div>
-        ) : null}
+        ) : (
+          <div className="sw-caption">
+            {billingCycle === "month" ? "Billed monthly" : "Billed annually"}
+          </div>
+        )}
       </div>
 
       <div className="sw-tiers">
@@ -336,7 +340,7 @@ export function PaddlePricing({
                 {isPendingPrices && !visibleError ? (
                   <Skeleton
                     aria-label={`Loading ${tier.name} price`}
-                    className="h-10 w-28 rounded-none bg-white/10"
+                    className="h-11 w-28 rounded-none bg-white/10"
                   />
                 ) : (
                   <span aria-live="polite" className="sw-tier-amount">

@@ -51,8 +51,7 @@ interface ProjectDisplayItem {
 }
 
 interface CreditsInfo {
-  remaining: number;
-  total: number;
+  percentRemaining: number;
   plan: PlanId;
   periodEnd: string;
   periodStart: string;
@@ -154,9 +153,14 @@ const AnalyticsPage = () => {
 
         if (budgetRes.status === "fulfilled" && budgetRes.value) {
           const b = budgetRes.value;
+          const computedRemainingPct =
+            typeof b.percentRemaining === "number"
+              ? Math.max(0, Math.min(100, b.percentRemaining))
+              : b.monthlyBudgetUsd > 0
+                ? Math.max(0, Math.min(100, (b.balanceUsd / b.monthlyBudgetUsd) * 100))
+                : 0;
           setCredits({
-            remaining: b.balanceUsd,
-            total: b.monthlyBudgetUsd,
+            percentRemaining: computedRemainingPct,
             plan: b.plan,
             periodStart: b.periodStart,
             periodEnd: b.periodEnd,
@@ -212,10 +216,11 @@ const AnalyticsPage = () => {
     const planStatus =
       !credits || credits.plan === "free" ? "Free Tier" : `${planName} Active`;
 
-    const totalCredits = credits?.total && credits.total > 0 ? credits.total : 1;
-    const remainingCredits = typeof credits?.remaining === "number" ? credits.remaining : 1;
-    const usedCredits = Math.max(0, totalCredits - remainingCredits);
-    const usedPercentage = Math.min(100, Math.max(0, Math.round((usedCredits / totalCredits) * 100)));
+    const remainingPercentage =
+      typeof credits?.percentRemaining === "number"
+        ? Math.max(0, Math.min(100, Math.round(credits.percentRemaining)))
+        : 100;
+    const usedPercentage = Math.max(0, Math.min(100, 100 - remainingPercentage));
     const resetInfo = getDaysUntil(credits?.periodEnd);
 
     // If new user has 0 projects, return authentic 0 metrics (NO fake Netflix data!)
@@ -226,9 +231,7 @@ const AnalyticsPage = () => {
         manualEdits: 0,
         planName,
         planStatus,
-        totalCredits,
-        usedCredits,
-        remainingCredits,
+        remainingPercentage,
         usedPercentage,
         resetDaysText: resetInfo.text,
         renewalDateFull: resetInfo.fullDate,
@@ -362,9 +365,7 @@ const AnalyticsPage = () => {
       manualEdits: totalManualEdits,
       planName,
       planStatus,
-      totalCredits,
-      usedCredits,
-      remainingCredits,
+      remainingPercentage,
       usedPercentage,
       resetDaysText: resetInfo.text,
       renewalDateFull: resetInfo.fullDate,
@@ -605,7 +606,7 @@ const AnalyticsPage = () => {
               <div className="w-6 h-6 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center">
                 <CreditCard className="w-3.5 h-3.5" />
               </div>
-              <h2 className="text-sm font-semibold text-foreground">AI Budget &amp; Quota</h2>
+              <h2 className="text-sm font-semibold text-foreground">Usage Quota</h2>
             </div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
               <Crown className="w-3 h-3" />
@@ -621,13 +622,13 @@ const AnalyticsPage = () => {
                   Remaining Balance
                 </div>
                 <div className="text-3xl font-bold tracking-tight text-foreground mt-0.5">
-                  ${metrics.remainingCredits.toFixed(2)} <span className="text-xs font-normal text-muted-foreground">USD</span>
+                  {metrics.remainingPercentage}% <span className="text-xs font-normal text-muted-foreground">remaining</span>
                 </div>
               </div>
               <div className="text-right">
                 <span className="text-xs font-medium text-foreground">{metrics.usedPercentage}% used</span>
                 <div className="text-[11px] text-muted-foreground">
-                  ${metrics.usedCredits.toFixed(2)} / ${metrics.totalCredits.toFixed(2)} total
+                  100% monthly limit
                 </div>
               </div>
             </div>

@@ -136,7 +136,6 @@ export const selectIsBudgetExhausted = createSelector(
   [selectBudgetData],
   (data): boolean => data !== null && data.balanceUsd <= 0,
 );
-
 export const selectBudgetSyncStatus = createSelector(
   [selectBudgetDomain],
   (domain) => domain.status,

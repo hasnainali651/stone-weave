@@ -6,7 +6,9 @@ export function Hud({ index }: { index: number }) {
   const label = scenes[index]?.label ?? "";
   return (
     <div className="sw-hud">
-      <span className="sw-hud-count">{n} / {String(scenes.length).padStart(2, "0")} · {label}</span>
+      <div className="sw-hud-inner">
+        <span className="sw-hud-count">{n} / {String(scenes.length).padStart(2, "0")} · {label}</span>
+      </div>
     </div>
   );
 }

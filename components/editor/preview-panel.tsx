@@ -6,7 +6,7 @@ import {
   SandpackProvider,
   useSandpack,
 } from "@codesandbox/sandpack-react";
-import Image from "next/image";
+import { SwMark } from "@/components/stoneweave/brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface PreviewPanelProps {
@@ -158,14 +158,7 @@ function StoneWavesBedge() {
         border: `1px solid ${hovered ? "rgba(255, 255, 255, 0.15)" : "transparent"}`,
       }}
     >
-      <Image
-        width={22}
-        height={22}
-        loading="eager"
-        className="rounded-sm"
-        src="/logo.svg"
-        alt="StoneWaves"
-      />
+      <SwMark height={22} tone="auto" />
       Build with StoneWaves
     </a>
   );

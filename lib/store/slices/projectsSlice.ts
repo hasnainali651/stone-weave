@@ -362,6 +362,13 @@ export const projectsSlice = createSlice({
         state.filesByProjectId[action.payload.projectId] =
           action.payload.files;
       })
+      .addCase(fetchProjectFilesThunk.rejected, (state, action) => {
+        const payload = action.payload as { projectId?: string } | undefined;
+        const projectId = payload?.projectId;
+        if (projectId && state.filesByProjectId[projectId] === undefined) {
+          state.filesByProjectId[projectId] = {};
+        }
+      })
       .addCase(createProjectThunk.pending, (state) => {
         state.error = null;
       })

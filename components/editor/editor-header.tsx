@@ -1,9 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react";
-import Link from "next/link";
-import Image from "next/image";
 import { ProjectMenu } from "./project-menu";
 import { EditorTabs, EditorTabValue } from "./editor-tabs";
-import { useTheme } from "../them-provider";
 import DeviceToggle, { DeviceMode } from "./device-toggle";
 import { cn } from "@/lib/utils";
 import {
@@ -111,17 +108,9 @@ export const EditorHeader = ({
   const onDeviceModeChange = propOnDeviceModeChange ?? ((m: DeviceMode) => dispatch(setDeviceMode(m)));
   const onToggleChat = propOnToggleChat ?? (() => dispatch(toggleChat()));
   const onBackToCurrent = propOnBackToCurrent ?? (() => dispatch(setViewingVersion(null)));
-  const { theme } = useTheme();
   const [isOpening, setIsOpening] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-
-  const checkSystemTheme = useCallback(() => {
-    if (theme === "system" && typeof window !== "undefined") {
-      return window.matchMedia("(prefers-color-scheme: dark)").matches;
-    }
-    return false;
-  }, [theme]);
 
   const handleOpenPreview = useCallback(async () => {
     setIsOpening(true);
@@ -207,25 +196,6 @@ export const EditorHeader = ({
   return (
     <header className="flex h-12 shrink-0 items-center border-b border-border bg-background px-1.5 sm:px-3">
       <div className="flex items-center gap-1.5 sm:gap-2">
-        <Link
-          href="/dashboard"
-          className="shrink-0 transition-opacity duration-150 hover:opacity-80"
-          aria-label="Go to dashboard"
-        >
-          <Image
-            width={200}
-            height={200}
-            loading="eager"
-            src={
-              theme === "dark" || checkSystemTheme() === true
-                ? "/logo-no-bg.svg"
-                : "/logo-no-bg-black.svg"
-            }
-            alt="StoneWaves"
-            className="size-8 sm:size-10"
-          />
-        </Link>
-
         {onToggleChat && (
           <Button
             type="button"

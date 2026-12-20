@@ -6,7 +6,6 @@ import { BarChart3, LayoutDashboard, Menu, Settings, X } from "@/components/icon
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import React, { useState } from "react";
-import Image from "next/image";
 import { Separator } from "@/components/ui/separator";
 import { UserButton } from "@clerk/nextjs";
 
@@ -55,15 +54,6 @@ const AppLayout = ({ children }: Readonly<{ children: React.ReactNode }>) => {
               href="/dashboard"
               className="flex items-center gap-2.5 select-none text-lg font-semibold tracking-tight text-sidebar-foreground hover:opacity-90 transition-opacity"
             >
-              <Image
-                loading="eager"
-                src="/logo-no-bg.svg"
-                alt="StoneWeave"
-                width={32}
-                height={32}
-                className="size-7 object-contain"
-                priority
-              />
               <span>StoneWeave</span>
             </Link>
             <Button
@@ -117,7 +107,6 @@ const AppLayout = ({ children }: Readonly<{ children: React.ReactNode }>) => {
               <Menu size={16} />
             </Button>
             <span className="flex select-none items-center text-sm font-semibold">
-              <Image src="/logo-no-bg.svg" alt="" width={40} height={40} />
               StoneWaves
             </span>
           </header>

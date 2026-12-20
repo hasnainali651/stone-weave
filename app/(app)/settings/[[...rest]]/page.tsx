@@ -13,8 +13,7 @@ import { getPlanEntitlements, getPlanLabel, type PlanId } from "@/lib/plans";
 
 interface SettingsBillingState {
   plan: PlanId;
-  balanceUsd: number;
-  monthlyBudgetUsd: number;
+  percentRemaining: number;
   periodEnd: string;
   pendingPlan: PlanId | null;
   hasPaddleSubscription: boolean;
@@ -48,8 +47,7 @@ const SettingsPage = () => {
         if (!active) return;
         setBilling({
           plan: budget.plan,
-          balanceUsd: budget.balanceUsd,
-          monthlyBudgetUsd: budget.monthlyBudgetUsd,
+          percentRemaining: budget.percentRemaining,
           periodEnd: budget.periodEnd,
           pendingPlan: budget.pendingPlan ?? null,
           hasPaddleSubscription: Boolean(paddleCfg?.hasPaddleSubscription),
@@ -95,7 +93,7 @@ const SettingsPage = () => {
             </div>
             <p className="text-sm text-muted-foreground">
               {billing && entitlements
-                ? `$${billing.balanceUsd.toFixed(2)} / $${billing.monthlyBudgetUsd.toFixed(2)} AI budget remaining · Up to ${entitlements.maxProjects} active projects.`
+                ? `${Math.max(0, Math.min(100, Math.round(billing.percentRemaining)))}% monthly usage remaining · Up to ${entitlements.maxProjects} active projects.`
                 : "Update your payment method, manage your subscription, or view invoices."}
             </p>
             {billing?.pendingPlan && (

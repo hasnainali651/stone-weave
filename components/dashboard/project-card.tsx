@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Card } from "../ui/card";
@@ -65,9 +65,11 @@ function getRelativeTime(dateString: string): string {
 
 function getInitials(name: string): string {
   return name
-    .split(" ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
+    .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
 }
 
@@ -90,6 +92,9 @@ export const ProjectCard = React.memo(function ProjectCard({
   const [scale, setScale] = useState(0);
   const hasFiles = Boolean(files && Object.keys(files).length > 0);
   const [previewReady, setPreviewReady] = useState(false);
+  const handlePreviewLoad = useCallback(() => {
+    setPreviewReady(true);
+  }, []);
 
   useEffect(() => {
     if (!thumbnailRef.current) return;
@@ -125,12 +130,12 @@ export const ProjectCard = React.memo(function ProjectCard({
           {hasFiles && scale > 0 ? (
             <>
               <div
-                className="absolute inset-0 origin-top-left"
+                className="pointer-events-none absolute inset-0 origin-top-left"
                 style={{ transform: `scale(${scale})` }}
               >
                 <ProjectPreview
                   files={files!}
-                  onLoad={() => setPreviewReady(true)}
+                  onLoad={handlePreviewLoad}
                 />
               </div>
 

@@ -26,8 +26,8 @@ const PLAN_BENEFITS = [
     desc: "Generate with Claude Sonnet 5.5, Claude Opus 5.5, and all normal models.",
   },
   {
-    title: "Higher Monthly AI Budgets",
-    desc: "Unlock $6 (Starter), $30 (Pro), or $90 (Advanced) monthly AI budgets.",
+    title: "Higher Monthly Usage Limits",
+    desc: "Unlock 6x Free (Starter), 5x Starter (Pro), or 3x Pro (Advanced) monthly limits.",
   },
   {
     title: "Expanded Project Limits",
@@ -43,7 +43,7 @@ export function UpgradePlanModal({
   open,
   onOpenChange,
   title = "Upgrade Your Plan",
-  description = "Unlock all AI models, higher monthly budgets, and more active projects.",
+  description = "Unlock all AI models, higher monthly usage limits, and more active projects.",
 }: UpgradePlanModalProps) {
   const router = useRouter();
 

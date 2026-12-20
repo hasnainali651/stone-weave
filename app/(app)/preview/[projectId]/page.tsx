@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { Project, ProjectFile } from "@/types/project";
 import { useAuth } from "@clerk/nextjs";
 import dynamic from "next/dynamic";
-import Image from "next/image";
+import { SwMark } from "@/components/stoneweave/brand";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { use, useCallback, useEffect, useState } from "react";
@@ -177,17 +177,9 @@ export default function PreviewPage({ params }: PreviewPageProps) {
             href="/dashboard"
             className="flex items-center gap-2 transition-opacity hover:opacity-80"
           >
-            <Image
-              width={28}
-              height={28}
-              loading="eager"
-              src={
-                theme === "dark" || checkSystemTheme()
-                  ? "/logo-no-bg.svg"
-                  : "/logo-no-bg-black.svg"
-              }
-              alt="StoneWeave"
-              className="size-7"
+            <SwMark
+              className="size-2"
+              tone={theme === "dark" || checkSystemTheme() ? "dark" : "light"}
             />
           </Link>
 

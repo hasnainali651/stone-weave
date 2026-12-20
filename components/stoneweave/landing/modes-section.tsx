@@ -13,7 +13,7 @@ function useScramble(target: string, reducedMotion: boolean) {
   const [out, setOut] = useState(target);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   useEffect(() => {
-    if (reducedMotion) { setOut(target); return; }
+    if (reducedMotion) return;
     let f = 0;
     timer.current = setInterval(() => {
       f++;
@@ -23,7 +23,7 @@ function useScramble(target: string, reducedMotion: boolean) {
     }, 30);
     return () => { if (timer.current) clearInterval(timer.current); };
   }, [target, reducedMotion]);
-  return out;
+  return reducedMotion ? target : out;
 }
 
 /** Control: Agent, Plan, Ask. Names on the left, the chosen mode on the right. No cards, no rules. */
@@ -58,7 +58,7 @@ export function ModesSection({ reducedMotion, studioHref }: { reducedMotion: boo
             <div className="sw-demo">{demo}</div>
           </div>
         </div>
-        <div style={{ marginTop: 22 }}>
+        <div className="sw-sec-action">
           <SwButton variant="link" href={studioHref}>{modes.linkLabel}</SwButton>
         </div>
       </Reveal>

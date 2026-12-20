@@ -20,7 +20,7 @@ export function WhySection({ onBack }: { onBack: () => void }) {
             <ol>{why.newWay.steps.map((s) => <li key={s}>{s}</li>)}</ol>
           </div>
         </div>
-        <div style={{ marginTop: 22 }}>
+        <div className="sw-sec-action">
           <SwButton variant="link" onClick={onBack}>{why.linkLabel}</SwButton>
         </div>
       </Reveal>

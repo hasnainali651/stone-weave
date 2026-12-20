@@ -53,37 +53,48 @@ export class AuthErrorBoundary extends Component<
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-[400px] w-full max-w-md flex-col items-center justify-center gap-4 rounded-lg border border-border bg-zinc-900/50 p-8 text-center backdrop-blur">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500/10">
-            <AlertTriangle size={24} className="text-red-500" />
+        <div className="flex min-h-screen w-full items-center justify-center bg-[#0a0a0a] p-6 text-[#f2f2f2]">
+          <div className="flex w-full max-w-md flex-col gap-5 border border-white/15 bg-[#111113] p-8">
+            <div className="flex h-11 w-11 items-center justify-center border border-[#ff6b6b]/40 bg-[#93000a]/25">
+              <AlertTriangle size={22} className="text-[#ffb4ab]" />
+            </div>
+            <div>
+              <h2 className="text-xl font-medium tracking-tight text-[#f2f2f2]">
+                Something went wrong
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#8c8c8c]">
+                {this.state.error?.message ??
+                  `Failed to load the ${this.props.pageType.replace("-", " ")} page. The URL parameters may be malformed.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-none border-white/25 bg-transparent text-[#f2f2f2] hover:bg-white/10"
+                onClick={this.handleRetry}
+              >
+                Try Again
+              </Button>
+              <Button
+                size="sm"
+                className="rounded-none bg-white text-[#0a0a0a] hover:bg-[#e5e5e5]"
+                onClick={this.handleReset}
+              >
+                Reset {this.props.pageType === "sign-in" ? "Sign In" : "Sign Up"}
+              </Button>
+            </div>
+            {this.state.error?.stack && (
+              <details className="mt-1 w-full border-t border-white/10 pt-3 text-left">
+                <summary className="cursor-pointer font-mono text-xs uppercase tracking-wider text-[#8c8c8c] hover:text-[#f2f2f2]">
+                  Technical details
+                </summary>
+                <pre className="mt-2 max-h-40 overflow-auto border border-white/10 bg-black/50 p-3 font-mono text-[11px] leading-relaxed text-[#8c8c8c]">
+                  {this.state.error.stack}
+                </pre>
+              </details>
+            )}
           </div>
-          <div>
-            <h2 className="text-lg font-semibold text-white">
-              Something went wrong
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {this.state.error?.message ??
-                `Failed to load the ${this.props.pageType.replace('-', ' ')} page. The URL parameters may be malformed.`}
-            </p>
-          </div>
-          <div className="mt-2 flex gap-3">
-            <Button variant="outline" size="sm" onClick={this.handleRetry}>
-              Try Again
-            </Button>
-            <Button size="sm" onClick={this.handleReset}>
-              Reset {this.props.pageType === "sign-in" ? "Sign In" : "Sign Up"}
-            </Button>
-          </div>
-          {this.state.error?.stack && (
-            <details className="mt-4 w-full text-left">
-              <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
-                Technical details
-              </summary>
-              <pre className="mt-2 max-h-40 overflow-auto rounded bg-black/40 p-3 text-[10px] leading-relaxed text-zinc-400">
-                {this.state.error.stack}
-              </pre>
-            </details>
-          )}
         </div>
       );
     }
