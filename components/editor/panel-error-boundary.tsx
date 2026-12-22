@@ -3,7 +3,6 @@
 import { Component, ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RotateCcw } from "@/components/icons";
 import { Button } from "../ui/button";
-import { div } from "three/src/nodes/math/OperatorNode.js";
 
 /**
  * Props for the PanelErrorBoundary component.

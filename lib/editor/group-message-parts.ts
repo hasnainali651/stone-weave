@@ -63,6 +63,18 @@ export function groupPartsToBlocks(
       continue;
     }
 
+    if (part.kind === "ask-user") {
+      closeActiveGroup();
+      blocks.push({
+        kind: "ask-user",
+        id: `ask-${part.id}`,
+        setId: part.setId,
+        status: part.status,
+        isLive: false,
+      });
+      continue;
+    }
+
     if (part.kind === "text") {
       closeActiveGroup();
       const prev = blocks[blocks.length - 1];
@@ -280,6 +292,10 @@ export function areDisplayBlocksEqual(
       a.state === b.state &&
       a.errorText === b.errorText
     );
+  }
+
+  if (a.kind === "ask-user" && b.kind === "ask-user") {
+    return a.setId === b.setId && a.status === b.status;
   }
 
   if (a.kind === "read-group" && b.kind === "read-group") {

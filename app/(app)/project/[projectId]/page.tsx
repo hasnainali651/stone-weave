@@ -14,6 +14,8 @@ import { getStreamEndReasonMeta } from "@/lib/agent-stream-reasons";
 import { DEFAULT_MODEL_ID, getModelById } from "@/lib/models";
 import { cn } from "@/lib/utils";
 import { ChatMessage, ChatMode, ImageAttachment } from "@/types/chat";
+import type { AskUserQuestionSet } from "@/types/ask-user";
+import type { AskUserSubmitPayload } from "@/components/editor/ask-user-card";
 import { Project, ProjectFile } from "@/types/project";
 import { useAuth, useUser } from "@clerk/nextjs";
 import dynamic from "next/dynamic";
@@ -920,6 +922,110 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
     [applyEventToMessage, chatMode, dispatch, getToken, projectId, syncWorkspaceAfterDone],
   );
 
+  /** Loads a stored question set for the card (owner + flag gated on the worker). */
+  const loadAskUserSet = useCallback(
+    async (setId: string): Promise<AskUserQuestionSet> => {
+      if (!getToken || !projectId) throw new Error("Not ready");
+      const token = await getToken();
+      const response = await fetch(
+        `${WORKER_URL}/api/chat/${projectId}/ask-user/${setId}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!response.ok) {
+        throw new Error(`Could not load the design questions (HTTP ${response.status})`);
+      }
+      return (await response.json()) as AskUserQuestionSet;
+    },
+    [getToken, projectId],
+  );
+
+  /** Submits answers and streams the resumed turn (design section 5, step 3). */
+  const handleAskUserSubmit = useCallback(
+    async (setId: string, payload: AskUserSubmitPayload) => {
+      if (!getToken || !projectId) return;
+      const token = await getToken();
+      const response = await fetch(
+        `${WORKER_URL}/api/chat/${projectId}/ask-user/${setId}/answer`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        },
+      );
+
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => ({}));
+        throw new Error(
+          (errBody as { error?: string }).error || `HTTP ${response.status}`,
+        );
+      }
+
+      // Duplicate submission returns JSON and starts no new turn.
+      const contentType = response.headers.get("Content-Type") ?? "";
+      if (!contentType.includes("text/event-stream")) {
+        return;
+      }
+
+      // Resumed turn: stream it into a fresh assistant message, like a resume.
+      dispatch(setReduxIsStreaming(true));
+      isStreamingRef.current = true;
+
+      const aiMessageId = `msg-${Date.now()}-assistant`;
+      const aiMessage: ChatMessage = {
+        id: aiMessageId,
+        role: "assistant",
+        content: "",
+        timestamp: new Date().toISOString(),
+        mode: chatMode,
+      };
+      dispatch(appendChatMessage(aiMessage));
+
+      const abortController = new AbortController();
+      streamAbortControllerRef.current = abortController;
+      activeAiMessageIdRef.current = aiMessageId;
+      let runId = response.headers.get("X-Run-Id") ?? crypto.randomUUID();
+      activeRunIdRef.current = runId;
+      runStateMapRef.current.set(runId, "active");
+
+      try {
+        const doneEvent = await consumeAgentSseStream({
+          response,
+          wasStopRequested: () => runStateMapRef.current.get(runId) === "stopping",
+          wasSuperseded: () => runStateMapRef.current.get(runId) === "superseded",
+          onEvent: (evt) => applyEventToMessage(aiMessageId, evt),
+        });
+
+        if (
+          doneEvent.type === "done" &&
+          (doneEvent.reason === "completed" ||
+            doneEvent.reason === "max_output_tokens" ||
+            doneEvent.reason === "tool_use_limit")
+        ) {
+          await syncWorkspaceAfterDone(chatMode === "agent");
+        }
+      } finally {
+        runStateMapRef.current.delete(runId);
+        dispatch(setReduxIsStreaming(false));
+        dispatch(setActiveRunId(null));
+        isStreamingRef.current = false;
+        streamAbortControllerRef.current = null;
+        activeAiMessageIdRef.current = null;
+        activeRunIdRef.current = null;
+      }
+    },
+    [
+      applyEventToMessage,
+      chatMode,
+      dispatch,
+      getToken,
+      projectId,
+      syncWorkspaceAfterDone,
+    ],
+  );
+
   const handleBackToCurrent = useCallback(() => {
     setViewingVersion(null);
     setFiles(currentFilesRef.current);
@@ -1617,6 +1723,8 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
       onModeChange={setChatMode}
       onExecutePlan={handleExecutePlan}
       onSubmitFeedback={handleSubmitFeedback}
+      loadAskUserSet={loadAskUserSet}
+      onAskUserSubmit={handleAskUserSubmit}
     />
   );
 };

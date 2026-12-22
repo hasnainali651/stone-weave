@@ -1,5 +1,10 @@
 import { ChatMessage } from "@/types/chat";
 import { Project, ProjectFile, VersionMeta } from "@/types/project";
+import type {
+  DesignSpecResult,
+  DesignSpecState,
+  SaveDesignSpecFromPlanResult,
+} from "@/types/design-spec";
 import type { PaidPlanId, PlanId } from "@/lib/plans";
 
 export function getWorkerUrl(): string {
@@ -344,6 +349,47 @@ export function createApiClient(getToken: GetTokenFunction) {
             method: "POST",
             body: JSON.stringify({ files }),
           },
+        ),
+    },
+    designSpec: {
+      /** The latest draft and the latest approved spec, or null when none exist. */
+      get: (projectId: string) =>
+        authenticatedFetch<DesignSpecState>(
+          getToken,
+          `/api/projects/${projectId}/design-spec`,
+        ),
+      /** Parses a Plan response and stores its <design_spec> block as a draft. */
+      saveFromPlan: (
+        projectId: string,
+        data: { planText: string; sourcePlanMessageId?: string },
+      ) =>
+        authenticatedFetch<SaveDesignSpecFromPlanResult>(
+          getToken,
+          `/api/projects/${projectId}/design-spec`,
+          {
+            method: "POST",
+            body: JSON.stringify(data),
+          },
+        ),
+      /** Stores an edited spec body as a new draft version (no model call). */
+      revise: (
+        projectId: string,
+        data: { specBody: string; sourcePlanMessageId?: string },
+      ) =>
+        authenticatedFetch<DesignSpecResult>(
+          getToken,
+          `/api/projects/${projectId}/design-spec/revise`,
+          {
+            method: "POST",
+            body: JSON.stringify(data),
+          },
+        ),
+      /** Flips a draft version to approved, so Agent mode injects it. */
+      approve: (projectId: string, version: number) =>
+        authenticatedFetch<DesignSpecResult>(
+          getToken,
+          `/api/projects/${projectId}/design-spec/${version}/approve`,
+          { method: "POST" },
         ),
     },
   };

@@ -7,6 +7,9 @@
 
 export type Phase = "thinking" | "tool_use" | "text";
 
+import type { AskUserSetState } from "./ask-user";
+
+
 export type StreamEndReason =
   | "completed"
   | "user_stopped"
@@ -34,6 +37,7 @@ export type AgentEvent =
   | { type: "phase_start"; phase: Phase; tool?: string }
   | { type: "phase_delta"; phase: Phase; text: string }
   | { type: "phase_end"; phase: Phase }
+  | { type: "ask_user"; setId: string; status: AskUserSetState }
   | {
       type: "done";
       reason: StreamEndReason;

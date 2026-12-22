@@ -108,6 +108,19 @@ function applyTimelinePartEvent(
 ): ChatTimelinePart[] {
   const parts = (currentParts ?? []).map((p) => ({ ...p }));
 
+  // The `ask_user` card is its own part, so a reload renders it from the
+  // persisted message (design section 9: it replaces a plain text turn).
+  if (event.type === "ask_user") {
+    closeOpenTimelineParts(parts, now);
+    parts.push({
+      id: `part-ask-${parts.length}-${now}`,
+      type: "ask-user",
+      setId: event.setId,
+      status: event.status,
+    });
+    return parts;
+  }
+
   if (event.type === "phase_start") {
     if (event.phase === "text") {
       const last = parts[parts.length - 1];
@@ -509,6 +522,24 @@ export function applyAgentEvent(
     return {
       ...state,
       reasoningDuration,
+      traceSteps: steps,
+      parts: nextParts,
+    };
+  }
+
+  if (event.type === "ask_user") {
+    const nextParts = applyTimelinePartEvent(state.parts, event, now);
+    for (let i = 0; i < steps.length; i++) {
+      if (steps[i].status === "running") {
+        steps[i] = {
+          ...steps[i],
+          status: undefined,
+          endedAt: steps[i].endedAt ?? now,
+        };
+      }
+    }
+    return {
+      ...state,
       traceSteps: steps,
       parts: nextParts,
     };

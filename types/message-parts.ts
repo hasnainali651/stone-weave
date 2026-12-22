@@ -1,4 +1,5 @@
 import type { StreamEndReason } from "./agent-events";
+import type { AskUserSetState } from "./ask-user";
 
 export type ToolPartState =
   | "input-streaming"
@@ -63,13 +64,21 @@ export interface StepStartPart {
   id: string;
 }
 
+export interface AskUserMessagePart {
+  kind: "ask-user";
+  id: string;
+  setId: string;
+  status: AskUserSetState;
+}
+
 export type MessagePart =
   | TextMessagePart
   | ThoughtMessagePart
   | ReadFileToolPart
   | WriteFileToolPart
   | UnknownToolPart
-  | StepStartPart;
+  | StepStartPart
+  | AskUserMessagePart;
 
 export interface ReadGroupRow {
   id: string;
@@ -137,9 +146,18 @@ export interface UnknownToolDisplayBlock {
   isLive: boolean;
 }
 
+export interface AskUserDisplayBlock {
+  kind: "ask-user";
+  id: string;
+  setId: string;
+  status: AskUserSetState;
+  isLive: boolean;
+}
+
 export type DisplayBlock =
   | TextDisplayBlock
   | ThoughtDisplayBlock
   | ReadGroupDisplayBlock
   | WriteGroupDisplayBlock
-  | UnknownToolDisplayBlock;
+  | UnknownToolDisplayBlock
+  | AskUserDisplayBlock;

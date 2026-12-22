@@ -34,6 +34,8 @@ import {
   selectBudgetPlan,
 } from "@/lib/store/slices/budgetSlice";
 import type { PlanId } from "@/lib/plans";
+import type { AskUserQuestionSet } from "@/types/ask-user";
+import type { AskUserSubmitPayload } from "./ask-user-card";
 
 /** Prefix used by the auto-heal system to mark machine-generated error messages */
 const AUTO_HEAL_PREFIX = "The app has a build/runtime error";
@@ -64,6 +66,11 @@ export interface ChatPanelProps {
     feedback: "like" | "dislike" | null,
     meta?: { model?: string; hadTools?: boolean },
   ) => Promise<void> | void;
+  loadAskUserSet?: (setId: string) => Promise<AskUserQuestionSet>;
+  onAskUserSubmit?: (
+    setId: string,
+    payload: AskUserSubmitPayload,
+  ) => Promise<void>;
 }
 
 export function ChatPanel({
@@ -88,6 +95,8 @@ export function ChatPanel({
   userName,
   onOpenFile,
   onSubmitFeedback,
+  loadAskUserSet,
+  onAskUserSubmit,
 }: ChatPanelProps) {
   const dispatch = useAppDispatch();
   const reduxMessages = useAppSelector(selectChatMessages);
@@ -267,6 +276,8 @@ export function ChatPanel({
                         message.content.startsWith(AUTO_HEAL_PREFIX) &&
                         index === messages.length - 2
                       }
+                      loadAskUserSet={loadAskUserSet}
+                      onAskUserSubmit={onAskUserSubmit}
                     />
                   </MessageScrollerItem>
                 ))}

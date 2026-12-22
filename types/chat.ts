@@ -36,6 +36,7 @@ export interface ImageAttachment {
 }
 
 import type { StreamEndReason } from "./agent-events";
+import type { AskUserSetState } from "./ask-user";
 
 export type ChatMode = "agent" | "plan" | "ask";
 
@@ -102,6 +103,12 @@ export type ChatTimelinePart =
   | {
       id: string;
       type: "step-start";
+    }
+  | {
+      id: string;
+      type: "ask-user";
+      setId: string;
+      status: AskUserSetState;
     };
 
 export interface ChatMessage {

@@ -17,7 +17,10 @@ export interface ThoughtBlockProps {
 
 /**
  * Icon-free streaming thought label built on shadcn Trace primitives.
- * - Streaming: "Thinking" with text shimmer (honoring prefers-reduced-motion).
+ * - Streaming before any output: "Waiting for the model" (honest about the
+ *   silent gap while the provider generates, e.g. a large tool call).
+ * - Streaming after output starts: "Thinking" with text shimmer (honoring
+ *   prefers-reduced-motion).
  * - Finished: "Thought" or "Thought for Ns".
  * - Expandable via hover-underline + pointer cursor when reasoning text exists.
  */
@@ -32,15 +35,17 @@ export const ThoughtBlock = React.memo(function ThoughtBlock({
     block.endReason !== "user_stopped";
   const isStopped = block.endReason === "user_stopped";
 
+  const hasText = block.text.trim().length > 0;
+
   const label = block.titleOverride
     ? block.titleOverride
     : isStreaming
-      ? "Thinking"
+      ? hasText
+        ? "Thinking"
+        : "Waiting for the model"
       : block.durationSec && block.durationSec > 0
         ? `Thought for ${block.durationSec}s`
         : "Thought";
-
-  const hasText = block.text.trim().length > 0;
 
   const titleEl = (
     <TraceLine

@@ -1,0 +1,37 @@
+# Gitleaks config for stone_weave.
+#
+# Keeps the full upstream ruleset (every built-in secret rule stays active) and
+# only skips paths that cannot hold committed source: dependency trees, build
+# output, and machine-local tool state. No rule or secret pattern is suppressed.
+#
+# Gitleaks picks this file up automatically when run from the repo root:
+#   gitleaks dir . --redact -v
+#   gitleaks git . --log-opts="--all" --redact -v
+
+title = "stone_weave"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Dependencies, build output and machine-local tool state"
+paths = [
+  # dependencies
+  '''(^|/)node_modules/''',
+  # Next.js / Vercel / OpenNext build output
+  '''(^|/)\.next/''',
+  '''(^|/)\.open-next/''',
+  '''(^|/)\.vercel/''',
+  '''(^|/)\.turbo/''',
+  '''(^|/)out/''',
+  '''(^|/)build/''',
+  '''(^|/)dist/''',
+  # Wrangler / Cloudflare Workers local state
+  '''(^|/)\.wrangler/''',
+  # Clerk keyless-mode local state (gitignored, rotated automatically)
+  '''(^|/)\.clerk/''',
+  # test and linter caches
+  '''(^|/)coverage/''',
+  '''\.tsbuildinfo$''',
+  '''\.eslintcache$''',
+]

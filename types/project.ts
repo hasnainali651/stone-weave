@@ -67,6 +67,8 @@ export interface Version {
   createdAt: string;
   fileCount: number;
   restoredFrom?: number;
+  /** Design spec version this build was produced from, when one applied. */
+  specVersion?: number;
 }
 
 /**

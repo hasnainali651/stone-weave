@@ -171,6 +171,16 @@ function adaptTimelineParts(
       continue;
     }
 
+    if (part.type === "ask-user") {
+      out.push({
+        kind: "ask-user",
+        id: part.id || `ask-${i}`,
+        setId: part.setId,
+        status: part.status,
+      });
+      continue;
+    }
+
     if (part.type === "text") {
       const cleaned = cleanExplanationText(part.text, isStreaming);
       if (!cleaned) continue;

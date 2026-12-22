@@ -15,9 +15,13 @@ import {
 import { FileActivityGroup } from "@/components/editor/file-activity-group";
 import { ResponseFooter } from "@/components/editor/response-footer";
 import { ThoughtBlock } from "@/components/editor/thought-block";
+import {
+  AskUserCard,
+  type AskUserSubmitPayload,
+} from "@/components/editor/ask-user-card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { getStreamEndReasonMeta } from "@/lib/agent-stream-reasons";
+import { StreamEndCard } from "./stream-end-card";
 import type { FileLineRange } from "@/lib/editor/file-deep-link";
 import {
   areDisplayBlocksEqual,
@@ -29,6 +33,7 @@ import {
 } from "@/lib/editor/message-parts-adapter";
 import { cn } from "@/lib/utils";
 import type { ChatMessage, ImageAttachment } from "@/types/chat";
+import type { AskUserQuestionSet } from "@/types/ask-user";
 import type { DisplayBlock } from "@/types/message-parts";
 
 export interface MessageBubbleProps {
@@ -43,6 +48,11 @@ export interface MessageBubbleProps {
   onUpgradePlan?: () => void;
   onSummarizeAndContinue?: () => void;
   onBlockRender?: (blockId: string) => void;
+  loadAskUserSet?: (setId: string) => Promise<AskUserQuestionSet>;
+  onAskUserSubmit?: (
+    setId: string,
+    payload: AskUserSubmitPayload,
+  ) => Promise<void>;
 }
 
 const AUTO_HEAL_PREFIX = "[AUTO-HEAL]";
@@ -58,6 +68,11 @@ interface DisplayBlockRendererProps {
   files?: Record<string, string>;
   onOpenFile?: (path: string, range?: FileLineRange) => void;
   onBlockRender?: (blockId: string) => void;
+  loadAskUserSet?: (setId: string) => Promise<AskUserQuestionSet>;
+  onAskUserSubmit?: (
+    setId: string,
+    payload: AskUserSubmitPayload,
+  ) => Promise<void>;
 }
 
 const DisplayBlockRenderer = React.memo(
@@ -66,11 +81,25 @@ const DisplayBlockRenderer = React.memo(
     files,
     onOpenFile,
     onBlockRender,
+    loadAskUserSet,
+    onAskUserSubmit,
   }: DisplayBlockRendererProps) {
     onBlockRender?.(block.id);
 
     if (block.kind === "thought") {
       return <ThoughtBlock block={block} />;
+    }
+
+    if (block.kind === "ask-user") {
+      if (!loadAskUserSet || !onAskUserSubmit) return null;
+      return (
+        <AskUserCard
+          setId={block.setId}
+          statusHint={block.status}
+          loadSet={loadAskUserSet}
+          onSubmit={onAskUserSubmit}
+        />
+      );
     }
 
     if (block.kind === "read-group" || block.kind === "write-group") {
@@ -114,7 +143,9 @@ const DisplayBlockRenderer = React.memo(
     areDisplayBlocksEqual(prev.block, next.block) &&
     prev.files === next.files &&
     prev.onOpenFile === next.onOpenFile &&
-    prev.onBlockRender === next.onBlockRender,
+    prev.onBlockRender === next.onBlockRender &&
+    prev.loadAskUserSet === next.loadAskUserSet &&
+    prev.onAskUserSubmit === next.onAskUserSubmit,
 );
 
 export const MessageBubble = React.memo(function MessageBubble({
@@ -129,6 +160,8 @@ export const MessageBubble = React.memo(function MessageBubble({
   onUpgradePlan,
   onSummarizeAndContinue,
   onBlockRender,
+  loadAskUserSet,
+  onAskUserSubmit,
 }: MessageBubbleProps) {
   const [selectedImage, setSelectedImage] = useState<ImageAttachment | null>(
     null,
@@ -285,10 +318,13 @@ export const MessageBubble = React.memo(function MessageBubble({
   }
 
   const streamEnd = message.streamEnd;
-  const endMeta =
-    streamEnd && streamEnd.reason !== "completed"
-      ? getStreamEndReasonMeta(streamEnd.reason)
-      : null;
+  // `completed` finished fine; `user_stopped` is deliberate; `superseded` has
+  // nothing to say. Everything else gets its own end-of-turn screen.
+  const showEndCard =
+    streamEnd != null &&
+    streamEnd.reason !== "completed" &&
+    streamEnd.reason !== "user_stopped" &&
+    streamEnd.reason !== "superseded";
 
   return (
     <Message
@@ -307,6 +343,8 @@ export const MessageBubble = React.memo(function MessageBubble({
               files={files}
               onOpenFile={onOpenFile}
               onBlockRender={onBlockRender}
+              loadAskUserSet={loadAskUserSet}
+              onAskUserSubmit={onAskUserSubmit}
             />
           ))}
         </div>
@@ -323,54 +361,15 @@ export const MessageBubble = React.memo(function MessageBubble({
         />
       ) : null}
 
-      {!isStreaming && endMeta && streamEnd && streamEnd.reason !== "user_stopped" && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
-          <span>
-            <strong className="font-medium text-foreground">{endMeta.label}</strong>
-            {streamEnd.message
-              ? ` — ${streamEnd.message}`
-              : endMeta.confirmationDescription
-                ? ` — ${endMeta.confirmationDescription}`
-                : null}
-          </span>
-          <div className="flex items-center gap-1.5">
-            {streamEnd.reason === "budget_exhausted" && onUpgradePlan ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onUpgradePlan}
-                className="h-7 px-2.5 text-xs cursor-pointer"
-              >
-                {endMeta.confirmationCtaLabel ?? "Upgrade"}
-              </Button>
-            ) : null}
-            {(streamEnd.reason === "context_length_exceeded" ||
-              streamEnd.reason === "max_output_tokens") &&
-            onSummarizeAndContinue ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onSummarizeAndContinue}
-                className="h-7 px-2.5 text-xs cursor-pointer"
-              >
-                Summarize &amp; continue
-              </Button>
-            ) : null}
-            {streamEnd.retryable && onRetry ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={onRetry}
-                className="h-7 px-2.5 text-xs cursor-pointer"
-              >
-                Retry
-              </Button>
-            ) : null}
-          </div>
-        </div>
+      {!isStreaming && showEndCard && streamEnd && (
+        <StreamEndCard
+          reason={streamEnd.reason}
+          message={streamEnd.message}
+          retryable={streamEnd.retryable}
+          onRetry={onRetry}
+          onUpgradePlan={onUpgradePlan}
+          onSummarizeAndContinue={onSummarizeAndContinue}
+        />
       )}
 
       {message.mode === "plan" &&

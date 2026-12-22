@@ -6,6 +6,8 @@ import type { FileLineRange } from "@/lib/editor/file-deep-link";
 import { cn } from "@/lib/utils";
 import { ChatPanel } from "./chat-panel";
 import { ImageAttachment } from "@/types/chat";
+import type { AskUserQuestionSet } from "@/types/ask-user";
+import type { AskUserSubmitPayload } from "./ask-user-card";
 import { PanelErrorBoundary } from "./panel-error-boundary";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import {
@@ -56,6 +58,11 @@ export interface EditorLayoutProps {
     feedback: "like" | "dislike" | null,
     meta?: { model?: string; hadTools?: boolean },
   ) => Promise<void> | void;
+  loadAskUserSet?: (setId: string) => Promise<AskUserQuestionSet>;
+  onAskUserSubmit?: (
+    setId: string,
+    payload: AskUserSubmitPayload,
+  ) => Promise<void>;
 }
 
 // Constants for the chat panel width as a percentage of the total width
@@ -103,6 +110,8 @@ export const EditorLayout = ({
   onActiveFileChange,
   userName,
   onSubmitFeedback,
+  loadAskUserSet,
+  onAskUserSubmit,
 }: EditorLayoutProps) => {
   const dispatch = useAppDispatch();
   const activeTab = useAppSelector(selectActiveTab);
@@ -363,6 +372,8 @@ export const EditorLayout = ({
             userName={userName}
             onOpenFile={handleOpenFileInEditor}
             onSubmitFeedback={onSubmitFeedback}
+            loadAskUserSet={loadAskUserSet}
+            onAskUserSubmit={onAskUserSubmit}
           />
         </div>
 
@@ -459,6 +470,8 @@ export const EditorLayout = ({
               userName={userName}
               onOpenFile={handleOpenFileInEditor}
               onSubmitFeedback={onSubmitFeedback}
+              loadAskUserSet={loadAskUserSet}
+              onAskUserSubmit={onAskUserSubmit}
             />
           </div>
         ) : (
