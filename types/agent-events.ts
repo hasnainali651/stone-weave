@@ -12,6 +12,7 @@ import type { AskUserSetState } from "./ask-user";
 
 export type StreamEndReason =
   | "completed"
+  | "input_required"
   | "user_stopped"
   | "superseded"
   | "budget_exhausted"

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { getModelById, ModelInfo, MODELS } from "@/lib/models";
+import { getModelById, ModelInfo, MODELS, LimestoneEffort, LIMESTONE_EFFORT_LABELS } from "@/lib/models";
 import { canUseModelTier, type PlanId } from "@/lib/plans";
 import {
   DropdownMenu,
@@ -29,6 +29,7 @@ import {
 } from "@/components/icons";
 import Link from "next/link";
 import { useAppSelector } from "@/lib/store/hooks";
+import { selectSelectedEffort } from "@/lib/store/slices/editorSlice";
 import {
   selectBudgetBalanceUsd,
   selectBudgetData,
@@ -40,13 +41,11 @@ import {
 export interface ModelSelectorProps {
   selectedModelId: string;
   onModelChange: (modelId: string) => void;
+  onEffortChange?: (effort: LimestoneEffort) => void;
   disabled?: boolean;
   userPlan: PlanId;
 }
 
-/**
- * Circular progress ring matching the reference design.
- */
 function getUsageRingColor(percent: number): string {
   if (percent >= 60) return "stroke-emerald-500";
   if (percent >= 25) return "stroke-yellow-500";
@@ -134,6 +133,7 @@ function formatUsagePercent(percent: number): string {
 export function ModelSelector({
   selectedModelId,
   onModelChange,
+  onEffortChange,
   disabled = false,
   userPlan,
 }: ModelSelectorProps) {
@@ -143,11 +143,13 @@ export function ModelSelector({
   const budgetMonthlyUsd = useAppSelector(selectBudgetMonthlyBudgetUsd);
   const budgetPercent = useAppSelector(selectBudgetPercentRemaining);
   const budgetPeriodEnd = useAppSelector(selectBudgetPeriodEnd);
+  const selectedEffort = useAppSelector(selectSelectedEffort);
 
   const selectedModel = getModelById(selectedModelId);
   const displayName = selectedModel?.name ?? "Gemini 3.8 Flash";
 
   const isPaidPlan = userPlan !== "free";
+  const effort: LimestoneEffort = selectedEffort ?? "standard";
 
   // Calculate remaining percentage directly from balanceUsd / monthlyBudgetUsd
   // so small deductions (e.g. Google Flash models) are not rounded back to 100%.
@@ -221,7 +223,7 @@ export function ModelSelector({
                       ? "bg-secondary text-foreground font-medium"
                       : "text-foreground/90 hover:bg-secondary/60 hover:text-foreground focus:bg-secondary/60 focus:text-foreground",
                     isLocked &&
-                    "opacity-50 cursor-not-allowed hover:bg-transparent focus:bg-transparent",
+                      "opacity-50 cursor-not-allowed hover:bg-transparent focus:bg-transparent",
                   )}
                 >
                   {/* Left side: Model Name + Info Icon right with the name */}
@@ -350,9 +352,44 @@ export function ModelSelector({
                 href="/pricing"
                 onClick={() => setOpen(false)}
                 className="mt-1 inline-block text-[11px] text-primary hover:text-primary/80 underline font-normal cursor-pointer transition-colors"
-              >
+                >
                 View plans
               </Link>
+            </div>
+          )}
+
+          {/* Limestone effort level selector - only for the `limestone` model */}
+          {selectedModelId === "limestone" && (
+            <div className="mx-1 mt-1.5 rounded-xl bg-secondary/50 border border-border/50 p-2.5 text-left select-none">
+              <p className="text-[11px] leading-relaxed text-muted-foreground font-normal">
+                Limestone Effort
+              </p>
+              <select
+                className="w-full px-2 py-1 rounded text-sm text-foreground bg-transparent cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/60"
+                value={effort}
+                onChange={(e) => {
+                  const next = e.target.value as LimestoneEffort;
+                  if (!isPaidPlan && next !== "standard") return;
+                  onEffortChange?.(next);
+                  onModelChange("limestone");
+                  setOpen(false);
+                }}
+              >
+                <option value="standard">{LIMESTONE_EFFORT_LABELS.standard}</option>
+                <option value="low" disabled={!isPaidPlan}>
+                  {LIMESTONE_EFFORT_LABELS.low}
+                </option>
+                <option value="medium" disabled={!isPaidPlan}>
+                  {LIMESTONE_EFFORT_LABELS.medium}
+                </option>
+                <option value="high" disabled={!isPaidPlan}>
+                  {LIMESTONE_EFFORT_LABELS.high}
+                </option>
+              </select>
+              <p className="text-[10px] text-muted-foreground mt-1">
+                Only {LIMESTONE_EFFORT_LABELS.standard} is available on the Free tier;
+                all four levels on paid plans.
+              </p>
             </div>
           )}
         </DropdownMenuContent>

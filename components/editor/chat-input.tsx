@@ -21,6 +21,7 @@ import {
   selectBudgetPlan,
 } from "@/lib/store/slices/budgetSlice";
 import { normalizePlanId, type PlanId } from "@/lib/plans";
+import { type LimestoneEffort } from "@/lib/models";
 
 const MAX_IMAGES = 5;
 /** Maximum image file size in bytes (4MB) */
@@ -37,6 +38,7 @@ export interface ChatInputProps {
   isBudgetExhausted?: boolean;
   selectedModelId?: string;
   onModelChange?: (modelId: string) => void;
+  onEffortChange?: (effort: LimestoneEffort) => void;
   userPlan?: PlanId;
   mode?: ChatMode;
   onModeChange?: (mode: ChatMode) => void;
@@ -51,6 +53,7 @@ export function ChatInput({
   supportsVision,
   selectedModelId: propSelectedModelId,
   onModelChange: propOnModelChange,
+  onEffortChange: propOnEffortChange,
   userPlan: propUserPlan,
   mode: propMode,
   onModeChange: propOnModeChange,
@@ -389,6 +392,7 @@ export function ChatInput({
               <ModelSelector
                 selectedModelId={selectedModelId}
                 onModelChange={handleModelChange}
+                onEffortChange={propOnEffortChange}
                 userPlan={normalizePlanId(userPlan)}
                 disabled={isStreaming}
               />

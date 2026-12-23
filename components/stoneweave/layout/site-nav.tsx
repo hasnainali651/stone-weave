@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { siteConfig } from "@/lib/stoneweave/site";
+import { SwLogo } from "../brand";
 
 /** Logo mark: two thread lines. Inherits colour from the text around it. */
 export function LogoMark({ size = 22 }: { size?: number }) {
@@ -56,8 +57,7 @@ export function SiteNav({ menuOpen, onMenuToggle, onHome }: Props) {
       <header className="sw-nav">
         <div className="sw-nav-inner">
           <Link href="/" className="sw-logo" onClick={(e) => { e.preventDefault(); onHome(); }}>
-            <LogoMark />
-            {siteConfig.name}
+            <SwLogo height={24} />
           </Link>
           <nav className="sw-links" aria-label="Primary">
             <Link href={siteConfig.links.pricing} className="sw-nav-link">

@@ -1,6 +1,6 @@
 import { createSlice, PayloadAction, createSelector } from "@reduxjs/toolkit";
 import { ChatMode } from "@/types/chat";
-import { DEFAULT_MODEL_ID } from "@/lib/models";
+import { DEFAULT_MODEL_ID, LimestoneEffort } from "@/lib/models";
 
 export type EditorTabValue = "preview" | "code" | "history";
 export type DeviceMode = "desktop" | "tablet" | "phone";
@@ -33,6 +33,7 @@ export interface EditorState {
   rateLimitUntil: number | null;
   chatMode: ChatMode;
   selectedModelId: string;
+  selectedEffort: LimestoneEffort | null;
 }
 
 const initialState: EditorState = {
@@ -48,6 +49,7 @@ const initialState: EditorState = {
   rateLimitUntil: null,
   chatMode: "agent",
   selectedModelId: DEFAULT_MODEL_ID,
+  selectedEffort: null,
 };
 
 export const editorSlice = createSlice({
@@ -101,6 +103,9 @@ export const editorSlice = createSlice({
     setSelectedModelId(state, action: PayloadAction<string>) {
       state.selectedModelId = action.payload;
     },
+    setSelectedEffort(state, action: PayloadAction<LimestoneEffort | null>) {
+      state.selectedEffort = action.payload;
+    },
   },
 });
 
@@ -118,6 +123,7 @@ export const {
   setRateLimited,
   setChatMode,
   setSelectedModelId,
+  setSelectedEffort,
 } = editorSlice.actions;
 
 export const editorReducer = editorSlice.reducer;
@@ -194,4 +200,9 @@ export const selectChatMode = createSelector(
 export const selectSelectedModelId = createSelector(
   [selectEditorDomain],
   (e) => e.selectedModelId,
+);
+
+export const selectSelectedEffort = createSelector(
+  [selectEditorDomain],
+  (e) => e.selectedEffort,
 );

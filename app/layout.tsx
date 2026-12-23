@@ -58,11 +58,6 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  icons: {
-    icon: "/logo-no-bg.svg",
-    shortcut: "/logo-no-bg.svg",
-    apple: "/logo-no-bg.svg",
-  },
   openGraph: {
     title: "StoneWeave | Prompt to App in Seconds",
     description:

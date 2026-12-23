@@ -299,7 +299,7 @@ function applyTimelinePartEvent(
     return [];
   }
 
-  if (event.reason === "completed") {
+  if (event.reason === "completed" || event.reason === "input_required") {
     closeOpenTimelineParts(parts, now);
     return parts;
   }
@@ -562,7 +562,7 @@ export function applyAgentEvent(
     });
   }
 
-  if (reason === "completed") {
+  if (reason === "completed" || reason === "input_required") {
     const nextParts = applyTimelinePartEvent(state.parts, event, now);
     for (let i = 0; i < steps.length; i++) {
       if (steps[i].status === "running" || steps[i].endedAt === undefined) {
@@ -579,7 +579,7 @@ export function applyAgentEvent(
       parts: nextParts,
       completedAt: new Date(now).toISOString(),
       streamEnd: {
-        reason: "completed",
+        reason,
         message: event.message,
         retryable: false,
       },
@@ -679,24 +679,38 @@ export function applyRateLimitRetryToStreamState(
   };
 }
 
+const NAMED_TERMINAL_EVENTS = new Set([
+  "run_completed",
+  "run_failed",
+  "run_cancelled",
+  "input_required",
+]);
+
 export interface ConsumeAgentSseOptions {
   response: Response;
   onEvent: (event: AgentEvent) => void;
   wasStopRequested?: () => boolean;
   wasSuperseded?: () => boolean;
+  /** Highest SSE `id:` already processed; frames with numeric seq <= lastSeq are skipped. */
+  initialLastSeq?: number;
+  /** Called whenever a strictly newer numeric SSE `id:` is accepted. */
+  onSeq?: (seq: number) => void;
 }
 
 /**
  * Parses an SSE stream emitting normalized `AgentEvent` frames (`phase_start`,
- * `phase_delta`, `phase_end`, `done`). Always guarantees a terminal `done` event
- * is dispatched: if the stream terminates unexpectedly without one, resolves to
- * `connection_lost` (or `user_stopped` / `superseded` if client-initiated).
+ * `phase_delta`, `phase_end`, `done`) and named terminal events
+ * (`run_completed`, `run_failed`, `run_cancelled`, `input_required`).
+ * Deduplicates frames with numeric `seq <= lastSeq` and always returns a
+ * terminal `done` event.
  */
 export async function consumeAgentSseStream({
   response,
   onEvent,
   wasStopRequested,
   wasSuperseded,
+  initialLastSeq = 0,
+  onSeq,
 }: ConsumeAgentSseOptions): Promise<AgentEvent> {
   const reader = response.body?.getReader();
   if (!reader) {
@@ -717,29 +731,73 @@ export async function consumeAgentSseStream({
   const decoder = new TextDecoder();
   let sseBuffer = "";
   let currentEventName = "message";
+  let currentEventId: string | null = null;
   let currentDataLines: string[] = [];
   let terminalDone: AgentEvent | null = null;
+  let lastSeq = initialLastSeq;
+  let shouldClose = false;
+
+  const toTerminalEvent = (
+    eventName: string,
+    parsed: Partial<AgentEvent>,
+  ): AgentEvent => {
+    if (parsed.type === "done" && "reason" in parsed && parsed.reason) {
+      return parsed as AgentEvent;
+    }
+    if (eventName === "input_required") {
+      return { type: "done", reason: "input_required", retryable: false };
+    }
+    if (eventName === "run_cancelled") {
+      return { type: "done", reason: "user_stopped", retryable: true };
+    }
+    if (eventName === "run_failed") {
+      return { type: "done", reason: "server_error", retryable: true };
+    }
+    return { type: "done", reason: "completed", retryable: false };
+  };
 
   const flushSseFrame = () => {
     if (currentDataLines.length === 0) {
       currentEventName = "message";
+      currentEventId = null;
       return;
     }
 
     const rawData = currentDataLines.join("\n").trim();
     const eventName = currentEventName;
+    const rawId = currentEventId;
     currentEventName = "message";
+    currentEventId = null;
     currentDataLines = [];
 
     if (!rawData || eventName === "ping") {
       return;
     }
 
+    // Deduplicate replayed events strictly by monotonic numeric SSE id.
+    let parsedSeq: number | null = null;
+    if (rawId !== null && /^\d+$/.test(rawId)) {
+      parsedSeq = Number.parseInt(rawId, 10);
+      if (parsedSeq <= lastSeq) {
+        return;
+      }
+    }
+
     try {
       const parsed = JSON.parse(rawData) as AgentEvent;
       if (parsed && typeof parsed === "object" && "type" in parsed) {
-        if (parsed.type === "done") {
-          terminalDone = parsed;
+        if (parsedSeq !== null) {
+          lastSeq = parsedSeq;
+          onSeq?.(parsedSeq);
+        }
+        if (NAMED_TERMINAL_EVENTS.has(eventName) || parsed.type === "done") {
+          const term = NAMED_TERMINAL_EVENTS.has(eventName)
+            ? toTerminalEvent(eventName, parsed)
+            : parsed;
+          terminalDone = term;
+          shouldClose = true;
+          onEvent(term);
+          return;
         }
         onEvent(parsed);
       }
@@ -749,7 +807,7 @@ export async function consumeAgentSseStream({
   };
 
   try {
-    while (true) {
+    while (!shouldClose) {
       const { done, value } = await reader.read();
       if (done) {
         sseBuffer += decoder.decode();
@@ -764,9 +822,14 @@ export async function consumeAgentSseStream({
         const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
         if (line === "") {
           flushSseFrame();
+          if (shouldClose) break;
           continue;
         }
         if (line.startsWith(":")) {
+          continue;
+        }
+        if (line.startsWith("id:")) {
+          currentEventId = line.slice(3).trim();
           continue;
         }
         if (line.startsWith("event:")) {
@@ -780,7 +843,7 @@ export async function consumeAgentSseStream({
       }
     }
 
-    if (sseBuffer.length > 0) {
+    if (!shouldClose && sseBuffer.length > 0) {
       const trailing = sseBuffer.endsWith("\r")
         ? sseBuffer.slice(0, -1)
         : sseBuffer;
@@ -788,9 +851,13 @@ export async function consumeAgentSseStream({
         currentDataLines.push(trailing.slice(5).trimStart());
       } else if (trailing.startsWith("event:")) {
         currentEventName = trailing.slice(6).trim();
+      } else if (trailing.startsWith("id:")) {
+        currentEventId = trailing.slice(3).trim();
       }
     }
-    flushSseFrame();
+    if (!shouldClose) {
+      flushSseFrame();
+    }
   } catch (err) {
     if (!terminalDone) {
       const reason: StreamEndReason = wasSuperseded?.()
@@ -812,6 +879,9 @@ export async function consumeAgentSseStream({
       return synthetic;
     }
   } finally {
+    if (shouldClose) {
+      await reader.cancel().catch(() => {});
+    }
     try {
       reader.releaseLock();
     } catch {

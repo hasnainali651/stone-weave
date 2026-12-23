@@ -4,13 +4,12 @@
  * Frontend model registry for the model selector UI.
  * Mirrors the worker's MODEL_REGISTRY_BY_PROVIDER.
  */
-
 export interface ModelInfo {
   id: string;
   name: string;
-  provider: "anthropic" | "openai" | "google" | "deepseek";
+  provider: "anthropic" | "openai" | "google" | "deepseek" | "cloudflare";
   tier: "normal" | "premium";
-  speed: "very-fast" | "fast" | "medium";
+  speed: "very-fast" | "fast" | "medium" | "varies";
   quality: "medium" | "high";
   description: string;
   supportsVision: boolean;
@@ -20,6 +19,23 @@ export interface ModelInfo {
   hasNotice?: boolean;
   isUnavailable?: boolean;
 }
+
+/** Get model from MODELS array by id */
+export function getModelById(modelId: string): ModelInfo | undefined {
+  return MODELS.find((model) => model.id === modelId);
+}
+
+/** Limestone effort level sent to the server (only for the `limestone` model). */
+export type LimestoneEffort = "standard" | "low" | "medium" | "high";
+
+export const LIMESTONE_EFFORT_LABELS: Record<LimestoneEffort, string> = {
+  standard: "Standard",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+};
+
+export const DEFAULT_MODEL_ID = "gemini-3-8-flash";
 
 export const MODELS: ModelInfo[] = [
   {
@@ -88,49 +104,17 @@ export const MODELS: ModelInfo[] = [
     maxOutputTokens: 16384,
     description: "Flagship reasoning and architecture model for demanding tasks.",
   },
+  {
+    id: "limestone",
+    provider: "cloudflare",
+    name: "Limestone",
+    tier: "normal",
+    speed: "varies",
+    quality: "high",
+    supportsVision: false,
+    maxOutputTokens: 6000,
+    description: "StoneWeave's pooled model. Pick an effort level to trade speed for depth.",
+    tag: "limestone",
+    isThinking: true,
+  },
 ];
-
-export const DEFAULT_MODEL_ID = "gemini-3-8-flash";
-
-export const PROVIDER_LABELS: Record<string, string> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
-  google: "Google",
-  deepseek: "DeepSeek",
-};
-
-export const PROVIDER_ORDER: Array<
-  "anthropic" | "openai" | "google" | "deepseek"
-> = ["anthropic", "openai", "google", "deepseek"];
-
-/**
- * Finds a model by ID from the MODELS array, mapping retired legacy IDs
- * saved on older projects onto their active replacement slots.
- */
-export function getModelById(id: string): ModelInfo | undefined {
-  if (id === "gemini-2-flash") {
-    return MODELS.find((m) => m.id === "gemini-3-8-flash");
-  }
-  if (id === "gemini-2-pro") {
-    return MODELS.find((m) => m.id === "gemini-3-6-flash");
-  }
-  if (id === "claude-haiku-3-5") {
-    return MODELS.find((m) => m.id === "claude-haiku-5-5");
-  }
-  if (id === "claude-sonnet-4-5" || id === "claude-sonnet-4-6") {
-    return MODELS.find((m) => m.id === "claude-sonnet-5-5");
-  }
-  if (id === "claude-opus-4-6") {
-    return MODELS.find((m) => m.id === "claude-opus-5-5");
-  }
-  if (id === "deepseek-v3" || id === "deepseek-r1") {
-    return MODELS.find((m) => m.id === "deepseek-flash");
-  }
-  if (id === "gpt-4o-mini") {
-    return MODELS.find((m) => m.id === "claude-haiku-5-5");
-  }
-  if (id === "gpt-4o") {
-    return MODELS.find((m) => m.id === "claude-sonnet-5-5");
-  }
-  return MODELS.find((m) => m.id === id);
-}

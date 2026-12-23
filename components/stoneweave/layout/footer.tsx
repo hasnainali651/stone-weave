@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { footerLinks, siteConfig, type NavLink } from "@/lib/stoneweave/site";
-import { LogoMark } from "./site-nav";
+import { SwLogo } from "../brand";
 
 export function SiteFooter({ onNavigate }: { onNavigate: (link: NavLink) => void }) {
   return (
@@ -11,8 +11,7 @@ export function SiteFooter({ onNavigate }: { onNavigate: (link: NavLink) => void
         <div className="sw-cols">
           <div>
             <div className="sw-logo" style={{ marginBottom: 10 }}>
-              <LogoMark />
-              {siteConfig.name}
+              <SwLogo height={24} />
             </div>
             <div style={{ color: "var(--sw-mute)", maxWidth: "34ch" }}>{siteConfig.tagline}</div>
           </div>

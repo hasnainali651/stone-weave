@@ -51,6 +51,16 @@ export const STREAM_END_REASON_MAP: Record<StreamEndReason, StreamEndReasonMeta>
     icon: "info",
     description: "",
   },
+  input_required: {
+    reason: "input_required",
+    label: "",
+    traceStatus: undefined,
+    retryableDefault: false,
+    uiPattern: "none",
+    tone: "neutral",
+    icon: "info",
+    description: "",
+  },
   user_stopped: {
     reason: "user_stopped",
     label: "Stopped",

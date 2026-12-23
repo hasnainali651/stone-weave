@@ -1,4 +1,4 @@
-import { getModelById } from "@/lib/models";
+import { getModelById, type LimestoneEffort } from "@/lib/models";
 import type { FileLineRange } from "@/lib/editor/file-deep-link";
 import { ChatMessage, ChatMode, ImageAttachment } from "@/types/chat";
 import React, { useCallback, useEffect, useRef } from "react";
@@ -58,6 +58,7 @@ export interface ChatPanelProps {
   onExecutePlan?: (planContent: string) => void;
   pausedTask?: { taskId: string | null; message: string; totalCostSoFar?: number } | null;
   onResumeTask?: (taskId: string) => void;
+  onEffortChange?: (effort: LimestoneEffort) => void;
   files?: Record<string, string>;
   userName?: string;
   onOpenFile?: (path: string, range?: FileLineRange) => void;
@@ -77,6 +78,7 @@ export function ChatPanel({
   messages: propMessages,
   isStreaming: propIsStreaming,
   onModelChange: propOnModelChange,
+  onEffortChange: propOnEffortChange,
   onSendMessage,
   onStop,
   onRetryMessage,
@@ -328,6 +330,7 @@ export function ChatPanel({
           isRateLimited={isRateLimited ?? false}
           selectedModelId={selectedModelId}
           onModelChange={handleModelChange}
+          onEffortChange={propOnEffortChange}
           userPlan={userPlan}
           mode={mode}
           onModeChange={handleModeChange}

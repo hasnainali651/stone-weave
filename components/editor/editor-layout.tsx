@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { EditorHeader } from "./editor-header";
 import type { FileLineRange } from "@/lib/editor/file-deep-link";
 import { cn } from "@/lib/utils";
+import { LimestoneEffort } from "@/lib/models";
 import { ChatPanel } from "./chat-panel";
 import { ImageAttachment } from "@/types/chat";
 import type { AskUserQuestionSet } from "@/types/ask-user";
@@ -49,11 +50,12 @@ export interface EditorLayoutProps {
   onRename: (newName: string) => void;
   onDelete: () => void;
   onModelChange: (modelId: string) => void;
+  onEffortChange?: (effort: LimestoneEffort) => void;
   onModeChange?: (mode: import("@/types/chat").ChatMode) => void;
   onExecutePlan?: (planContent: string) => void;
   pausedTask?: { taskId: string | null; message: string; totalCostSoFar?: number } | null;
   onResumeTask?: (taskId: string) => void;
-  onSubmitFeedback?: (
+    onSubmitFeedback?: (
     messageId: string,
     feedback: "like" | "dislike" | null,
     meta?: { model?: string; hadTools?: boolean },
@@ -101,6 +103,7 @@ export const EditorLayout = ({
   viewingVersion,
   onBackToCurrent,
   onModelChange,
+  onEffortChange,
   onRename,
   onDelete,
   onModeChange,
@@ -359,6 +362,7 @@ export const EditorLayout = ({
             isStreaming={isStreaming}
             selectedModelId={selectedModelId}
             onModelChange={onModelChange}
+            onEffortChange={onEffortChange}
             onSendMessage={onSendMessage}
             onStop={onStop}
             onRetryMessage={onRetryMessage}
@@ -457,6 +461,7 @@ export const EditorLayout = ({
               isStreaming={isStreaming}
               selectedModelId={selectedModelId}
               onModelChange={onModelChange}
+              onEffortChange={onEffortChange}
               onSendMessage={onSendMessage}
               onStop={onStop}
               onRetryMessage={onRetryMessage}

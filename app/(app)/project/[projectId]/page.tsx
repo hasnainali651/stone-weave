@@ -11,7 +11,12 @@ import {
 } from "@/lib/chat-stream";
 import type { AgentEvent, PausedTaskInfo, StreamEndReason } from "@/types/agent-events";
 import { getStreamEndReasonMeta } from "@/lib/agent-stream-reasons";
-import { DEFAULT_MODEL_ID, getModelById } from "@/lib/models";
+import {
+  DEFAULT_MODEL_ID,
+  getModelById,
+  LIMESTONE_EFFORT_LABELS,
+  type LimestoneEffort,
+} from "@/lib/models";
 import { cn } from "@/lib/utils";
 import { ChatMessage, ChatMode, ImageAttachment } from "@/types/chat";
 import type { AskUserQuestionSet } from "@/types/ask-user";
@@ -31,11 +36,13 @@ import {
 import {
   selectChatMode,
   selectDiffState,
+  selectSelectedEffort,
   selectSelectedModelId,
   selectViewingVersion,
   setActiveProjectId,
   setActiveTab as setReduxActiveTab,
   setDiffState as setReduxDiffState,
+  setSelectedEffort,
   setSelectedModelId,
   setRateLimited,
   setChatMode as setReduxChatMode,
@@ -229,6 +236,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
   const monthlyBudgetUsd = useAppSelector(selectBudgetMonthlyBudgetUsd);
   const viewingVersion = useAppSelector(selectViewingVersion);
   const diffState = useAppSelector(selectDiffState);
+  const selectedEffort = useAppSelector(selectSelectedEffort);
 
   /** Mirror of isStreaming as a ref to avoid stale closures in async callbacks */
   const isStreamingRef = useRef(false);
@@ -641,6 +649,15 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
     },
     [getToken, projectId, dispatch],
   );
+  const handleEffortChange = useCallback(
+    async (effort: LimestoneEffort) => {
+      dispatch(setSelectedEffort(effort));
+      setProject((prev) => (prev ? { ...prev, model: "limestone" } : prev));
+      dispatch(setSelectedModelId("limestone"));
+      toast.success(`Limestone effort set to ${LIMESTONE_EFFORT_LABELS[effort]}`);
+    },
+    [dispatch],
+  );
   const handleRename = useCallback(
     async (newName: string) => {
       if (!newName || !newName.trim()) {
@@ -703,8 +720,49 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
     >
   >(new Map());
 
+  // Batch high-frequency text deltas onto requestAnimationFrame (~60 Hz max)
+  // and flush immediately before any structural/terminal event.
+  const pendingDeltaRef = useRef<{ aiMessageId: string; text: string } | null>(null);
+  const deltaRafRef = useRef<number | null>(null);
+  const runSeqMapRef = useRef<Map<string, number>>(new Map());
+
+  const flushPendingDelta = useCallback(() => {
+    if (deltaRafRef.current !== null && typeof window !== "undefined") {
+      window.cancelAnimationFrame(deltaRafRef.current);
+      deltaRafRef.current = null;
+    }
+    const pending = pendingDeltaRef.current;
+    if (!pending) return;
+    pendingDeltaRef.current = null;
+    dispatch(
+      applyAgentEventToChatMessage({
+        id: pending.aiMessageId,
+        event: { type: "phase_delta", phase: "text", text: pending.text },
+        now: Date.now(),
+      }),
+    );
+  }, [dispatch]);
+
   const applyEventToMessage = useCallback(
     (aiMessageId: string, event: AgentEvent) => {
+      if (event.type === "phase_delta" && event.phase === "text") {
+        const current = pendingDeltaRef.current;
+        if (current && current.aiMessageId === aiMessageId) {
+          current.text += event.text;
+        } else {
+          if (current) flushPendingDelta();
+          pendingDeltaRef.current = { aiMessageId, text: event.text };
+        }
+        if (deltaRafRef.current === null && typeof window !== "undefined") {
+          deltaRafRef.current = window.requestAnimationFrame(() => {
+            deltaRafRef.current = null;
+            flushPendingDelta();
+          });
+        }
+        return;
+      }
+
+      flushPendingDelta();
       dispatch(
         applyAgentEventToChatMessage({
           id: aiMessageId,
@@ -713,7 +771,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
         }),
       );
     },
-    [dispatch],
+    [dispatch, flushPendingDelta],
   );
 
   const syncWorkspaceAfterDone = useCallback(
@@ -802,8 +860,10 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
           await fetch(`${WORKER_URL}/api/agent/stop/${runId}`, {
             method: "POST",
             headers: {
+              "Content-Type": "application/json",
               Authorization: `Bearer ${token}`,
             },
+            body: JSON.stringify({ projectId }),
           }).catch(() => {});
         }
       }
@@ -812,7 +872,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
       streamAbortControllerRef.current = null;
       activeRunIdRef.current = null;
     }
-  }, [applyEventToMessage, dispatch, getToken]);
+  }, [applyEventToMessage, dispatch, getToken, projectId]);
 
   const handleResumeTask = useCallback(
     async (taskId: string) => {
@@ -869,6 +929,8 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
 
         const doneEvent = await consumeAgentSseStream({
           response,
+          initialLastSeq: runSeqMapRef.current.get(runId) ?? 0,
+          onSeq: (seq) => runSeqMapRef.current.set(runId, seq),
           wasStopRequested: () => runStateMapRef.current.get(runId) === "stopping",
           wasSuperseded: () => runStateMapRef.current.get(runId) === "superseded",
           onEvent: (evt) => applyEventToMessage(aiMessageId, evt),
@@ -993,6 +1055,8 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
       try {
         const doneEvent = await consumeAgentSseStream({
           response,
+          initialLastSeq: runSeqMapRef.current.get(runId) ?? 0,
+          onSeq: (seq) => runSeqMapRef.current.set(runId, seq),
           wasStopRequested: () => runStateMapRef.current.get(runId) === "stopping",
           wasSuperseded: () => runStateMapRef.current.get(runId) === "superseded",
           onEvent: (evt) => applyEventToMessage(aiMessageId, evt),
@@ -1088,6 +1152,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
           body: JSON.stringify({
             message: params.content,
             model: currentModelId,
+            effort: selectedEffort,
             images:
               params.images && params.images.length > 0
                 ? params.images
@@ -1146,6 +1211,8 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
 
         const terminal = await consumeAgentSseStream({
           response,
+          initialLastSeq: runSeqMapRef.current.get(runId) ?? 0,
+          onSeq: (seq) => runSeqMapRef.current.set(runId, seq),
           wasStopRequested: () => runStateMapRef.current.get(runId) === "stopping",
           wasSuperseded: () => runStateMapRef.current.get(runId) === "superseded",
           onEvent: (event) => {
@@ -1249,6 +1316,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
       markHealTurnFinished,
       monthlyBudgetUsd,
       projectId,
+      selectedEffort,
       syncWorkspaceAfterDone,
       userPlan,
     ],
@@ -1716,7 +1784,15 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
       onUpgradePlan={handleUpgradePlan}
       onSummarizeAndContinue={handleSummarizeAndContinue}
       onFileChange={handleFilesChange}
-      onModelChange={handleModelChange}
+      onEffortChange={handleEffortChange}
+      onModelChange={(modelId) => {
+        if (modelId === "limestone") {
+          // Effort will be set separately via the model selector
+          handleModelChange(modelId);
+        } else {
+          handleModelChange(modelId);
+        }
+      }}
       onRename={handleRename}
       onDelete={handleDelete}
       onBackToCurrent={handleBackToCurrent}
