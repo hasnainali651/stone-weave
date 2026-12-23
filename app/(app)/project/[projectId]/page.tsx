@@ -1807,7 +1807,7 @@ const EditorPage = ({ params }: { params: Promise<{ projectId: string }> }) => {
 
 export default EditorPage;
 
-export function EditorLayoutSkeleton() {
+function EditorLayoutSkeleton() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
       {/* Header skeleton*/}
